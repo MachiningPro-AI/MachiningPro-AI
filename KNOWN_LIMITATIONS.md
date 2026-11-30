@@ -204,3 +204,10 @@ rendered text, not CNC-controller equivalence.
 `FullAnalysisResult` is persisted per `request_id` but results are not invalidated
 when the input STEP/CAD file changes. Re-upload the file and re-run analysis to
 ensure results correspond to the current part geometry.
+
+**KL-37 — NC visualization is text-only; 3D CAM-vs-NC overlay not implemented**  
+`FullAutoAnalysisPage` renders the generated NC program as a text preview (first 20
+lines). A 3D graphical overlay comparing the CAM toolpath geometry with the
+reconstructed NC motion path is not yet implemented. Stage S24 (NC roundtrip)
+provides numerical position deviation only.  
+`NC_VISUALIZATION_MODE=TEXT_ONLY · NC_OVERLAY_READY=NO`
