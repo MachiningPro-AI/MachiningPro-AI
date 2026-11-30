@@ -1318,7 +1318,7 @@ class TestPhase34NoFabricationAudit:
         "backend/interoperability/cycle_time_intelligence.py",
         "backend/interoperability/cycle_time_engine.py",
     ]
-    _REPO_ROOT = Path(r"C:\Users\ilhan\AppData\Local\Temp\machiningpro_restore")
+    _REPO_ROOT = Path(__file__).resolve().parents[3]
 
     def _read_source(self, rel_path: str) -> str:
         return (self._REPO_ROOT / rel_path).read_text(encoding="utf-8")

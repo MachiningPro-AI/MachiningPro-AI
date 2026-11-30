@@ -6,8 +6,8 @@ from backend.api.app import app
 
 client = TestClient(app)
 
-EXPECTED_TOOL_COUNT = 57
-EXPECTED_MANUFACTURER_COUNT = 9  # Sandvik, Kennametal, Iscar, Walter, OSG, Norton, 3M, Bedra, Poco
+EXPECTED_TOOL_COUNT = 63
+EXPECTED_MANUFACTURER_COUNT = 10  # Sandvik, Kennametal, Iscar, Walter, OSG, Norton, 3M, Bedra, Poco, Gühring
 EXPECTED_CATEGORY_COUNT = 12  # prev 9 + Grinding Wheel, EDM Wire, EDM Electrode
 
 
