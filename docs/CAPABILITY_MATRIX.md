@@ -50,11 +50,14 @@ Version: 1.0.0-beta.7 | Date: 2026-11-30
 | Tool-Holder Assembly | BETA_READY | stickout_mm + gauge_length_mm; assembly collision FAST=NO, BALANCED=SIMPLIFIED, HF=BREP |
 | Auto CAM Plan Persistence (beta6) | BETA_READY | Beta6Snapshot survives restart; _SAFETY_INVARIANTS re-enforced on every _deserialise() |
 | State Immutability | BETA_READY | Reload/report/simulation never promotes engineering approval |
-| NC Renderer (IR → G-code) | ENGINEERING_PREVIEW | render_nc_program(); X/Y/Z only; KL-33 (no 5-axis); KL-34 (not machine-certified) |
-| NC Roundtrip Verification | ENGINEERING_PREVIEW | offline only; regex extraction; KL-35; ROUNDTRIP_OFFLINE_ONLY |
-| Post-Processor Profiles (3) | ENGINEERING_PREVIEW | GENERIC_ISO_TEST + FANUC_STYLE_3AXIS + HAAS_STYLE_3AXIS; all TEST_ONLY cert; KL-34 |
-| Full Auto Analysis (25-stage) | ENGINEERING_PREVIEW | POST /api/full-analysis/run; NC text download; engineer gate; FULL_AUTO_ANALYSIS_CAN_APPROVE_PRODUCTION=NO |
-| Full Auto Analysis Persistence | ENGINEERING_PREVIEW | SQLite (data/full_analysis_results.db); safety re-enforced on reload |
+| NC Renderer (IR → G-code) | ENGINEERING_PREVIEW | render_nc_program(); X/Y/Z only; KL-33 (no 5-axis A/B/C); KL-34 (not machine-certified); work_offset from profile |
+| NC Roundtrip Verification | ENGINEERING_PREVIEW | offline only; regex extraction; KL-35; ROUNDTRIP_OFFLINE_ONLY; MAX_DEVIATION=0.0mm on 6-segment test |
+| Post-Processor Profiles (3) | ENGINEERING_PREVIEW | GENERIC_ISO_TEST + FANUC_STYLE_3AXIS + HAAS_STYLE_3AXIS; all TEST_ONLY cert; work_offset_commands profile-driven; KL-34 |
+| NC Machine Limit Verification | ENGINEERING_PREVIEW | verify_machine_limits(); AxisViolation(axis, command_value, limit_min, limit_max, excess); REACHABLE=PASS, OVERTRAVEL=FAIL; no silent clamping |
+| NC Visualization | PARTIAL | TEXT_ONLY (first 20 lines); 3D CAM-vs-NC overlay NOT_IMPLEMENTED; KL-37 |
+| Full Auto Analysis (25-stage) | ENGINEERING_PREVIEW | POST /api/full-analysis/run; NC text download; engineer gate; S25=NOT_PERFORMED; FULL_AUTO_ANALYSIS_CAN_APPROVE_PRODUCTION=NO |
+| Full Auto Analysis Persistence | ENGINEERING_PREVIEW | SQLite (data/full_analysis_results.db); safety invariants re-enforced on reload; never promotes to production |
+| Stage Dependency Model | ENGINEERING_PREVIEW | fail-closed cascade; missing data → NOT_PERFORMED/BLOCKED (never PASS); docs/full_analysis/STAGE_DEPENDENCY_MODEL.md |
 | PFMEA | NOT_IMPLEMENTED | Deferred |
 | SPC | NOT_IMPLEMENTED | Deferred |
 | MES/ERP Integration | NOT_IMPLEMENTED | Deferred |
