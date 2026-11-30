@@ -113,9 +113,14 @@ def get_quality_mode_config(mode: QualityMode | str) -> QualityModeConfig:
     return _MODE_MAP[mode]
 
 
+# Alias used by some callers
+get_quality_config = get_quality_mode_config
+
+
 def annotate_result_with_quality_mode(result: dict, mode: QualityMode | str) -> dict:
-    """Add QUALITY_MODE field to any result dict."""
+    """Add QUALITY_MODE and QUALITY_MODE_PROVENANCE fields to any result dict."""
     cfg = get_quality_mode_config(mode)
     result["QUALITY_MODE"] = cfg.mode.value
     result["QUALITY_MODE_DESCRIPTION"] = cfg.description
+    result["QUALITY_MODE_PROVENANCE"] = "CATALOG_PARAMETRIC"
     return result

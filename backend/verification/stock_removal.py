@@ -58,6 +58,9 @@ class StockRemovalResult:
     fallback_reason: str | None = None
     warnings: list[str] = field(default_factory=list)
     error: str | None = None
+    # Phase Y: quality mode provenance
+    quality_mode: str = "NOT_SET"
+    quality_mode_provenance: str = "NOT_SET"
 
 
 def compute_stock_removal_brep(

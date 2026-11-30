@@ -135,3 +135,40 @@ The geometric classification of gouge presence/absence uses exact B-Rep Boolean 
 
 **KL-27 — Tool geometry uses parametric cylinder (not catalog profile)**  
 The swept-volume engine models the tool as a cylindrical solid (`tool_radius_mm`, `tool_corner_radius_mm=0`). Actual tool geometry (taper angle, corner radius, flute geometry) is not represented. Tools with significant taper or large corner radii may produce incorrect swept volumes. `TOOL_GEOMETRY_FIDELITY=PARAMETRIC_CYLINDER` is a limitation for precision gouge detection on contour operations. `GOUGE_EXACT=FAIL` from a parametric model is conservative (over-reports gouge); `GOUGE_EXACT=PASS` on tapered paths may miss small gouges.
+
+---
+
+## 9. Beta.6 New Limitations
+
+**KL-28 — 5-axis assembly collision at non-zero B/C orientation not performed**  
+Tool-holder assembly collision is verified at the HOME orientation (B=0, C=0).
+For multi-orientation 5-axis paths where the head tilts or rotates, assembly
+interference at non-zero angles is `NOT_PERFORMED`. All holders are verified at
+the zero orientation only. Impact: assembly collision may be declared CLEAR at
+HOME but could interfere at the machining angle. User must check clearances
+physically for 5-axis paths with significant head tilt.
+
+**KL-29 — SINGULARITY_CHECK=NOT_IMPLEMENTED**  
+Kinematic singularity detection (gimbal lock at 5-axis head/table transitions)
+is not implemented. For 5-axis paths near singularity configurations, the
+kinematic verifier reports axis limits only; singularity risk is `NOT_CHECKED`.
+Impact: 5-axis paths that pass axis limit verification may still encounter
+machine singularity at runtime. This is a known limitation for 5-axis beta use.
+
+**KL-30 — B/C axis limits not populated in machine catalog**  
+5-axis machines (FIVE_AXIS_TRUNNION, FIVE_AXIS_HEAD_TABLE) have architecture
+defined but no B/C axis limits in the catalog. 5-axis kinematic verification
+will return `NOT_PERFORMED` for B/C axes. 3-axis and 4-axis (A) verification
+are fully functional (18/28 and 5/28 machines respectively).
+
+**KL-31 — Machine component geometry (3D mesh) not in catalog**  
+Machine body meshes (column, saddle, table, spindle housing) are not seeded in
+the machine catalog. Component collision checks (HEAD_PART, HEAD_STOCK, etc.)
+return `NOT_VERIFIABLE` without component geometry.
+`MACHINE_MOTION_FIDELITY=TOOL_ONLY` — machine body is not simulated.
+
+**KL-32 — Beta6Snapshot sections are informational only in Auto CAM report**  
+Report sections 09a (Tool Geometry), 09b (Stock Volume), 09c (Machine Digital
+Twin) carry a safety warning: `DIGITAL_TWIN_CAN_APPROVE_PRODUCTION=NO`. These
+sections expose fidelity and provenance metadata but do not constitute an
+engineering approval or production release decision.

@@ -1,5 +1,5 @@
 # MachiningPro AI — Capability Matrix
-Version: 1.0.0-beta.5 | Date: 2026-11-27
+Version: 1.0.0-beta.6 | Date: 2026-11-30
 
 | Capability | Status | Notes |
 |------------|--------|-------|
@@ -38,6 +38,18 @@ Version: 1.0.0-beta.5 | Date: 2026-11-27
 | Machine Envelope (WCS-aware) | BETA_READY | Catalog axis limits; WCS transform; structured AxisLimitViolation; PASS/FAIL/NOT_VERIFIABLE |
 | Auto CAM DOCX Report | BETA_READY | DOCX via docx_exporter.py; canonical snapshot; KL-20 closed |
 | Verification UI (11 checks) | BETA_READY | All tool/holder/fixture/envelope/gouge checks displayed; NOT_VERIFIABLE/NOT_PERFORMED never green |
+| Beta6 Report Snapshot (09a/09b/09c) | BETA_READY | Tool geometry + stock volume + digital twin sections in Auto CAM report |
+| B-Rep Volume (HIGH_FIDELITY) | BETA_READY | BREP_SOLID_VOLUME via OCC getMass; ≤3.2e-15 relative error on analytic primitives |
+| Quality Modes (FAST/BALANCED/HIGH_FIDELITY) | BETA_READY | Algorithm differentiation enforced; QUALITY_MODE_PROVENANCE=CATALOG_PARAMETRIC on all results |
+| Machine Digital Twin | BETA_READY | PARTIAL fidelity; TOOL_ONLY motion; KL-31 (no body mesh); KL-29 (singularity=NOT_IMPLEMENTED) |
+| Axis Limit Verification | BETA_READY | Linear + rotary (A); 18/28 linear limits, 5/28 rotary; B/C deferred (KL-30) |
+| Kinematic Overtravel Detection | BETA_READY | AxisViolation(axis, command_value, limit_min, limit_max, excess); Cases A/B/C validated |
+| Machine Collision (7 types) | BETA_READY | HEAD_PART/STOCK/FIXTURE + SPINDLE_PART/FIXTURE + TABLE_TOOL/HOLDER; NOT_VERIFIABLE without body mesh |
+| Tool Geometry (PARAMETRIC_BREP) | BETA_READY | Catalog-parametric BREP in HIGH_FIDELITY mode; KL-27 (no customer STEP) |
+| Holder Geometry (PARAMETRIC_BREP) | BETA_READY | Catalog-parametric in HIGH_FIDELITY; SIMPLIFIED_CYLINDER in FAST/BALANCED |
+| Tool-Holder Assembly | BETA_READY | stickout_mm + gauge_length_mm; assembly collision FAST=NO, BALANCED=SIMPLIFIED, HF=BREP |
+| Auto CAM Plan Persistence (beta6) | BETA_READY | Beta6Snapshot survives restart; _SAFETY_INVARIANTS re-enforced on every _deserialise() |
+| State Immutability | BETA_READY | Reload/report/simulation never promotes engineering approval |
 | PFMEA | NOT_IMPLEMENTED | Deferred |
 | SPC | NOT_IMPLEMENTED | Deferred |
 | MES/ERP Integration | NOT_IMPLEMENTED | Deferred |
