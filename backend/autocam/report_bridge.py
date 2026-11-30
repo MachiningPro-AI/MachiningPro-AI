@@ -43,7 +43,7 @@ from backend.reports.models import (
     TableRow,
 )
 
-from .models import AutoCamPlan
+from .models import AutoCamPlan, Beta6Snapshot
 
 
 def build_autocam_report_document(
@@ -344,11 +344,195 @@ def build_autocam_report_document(
             content=[ReportKeyValue(items=bw_items)],
         ))
 
+    # ── Section 09: Beta6 Digital Twin Snapshot ───────────────────────────
+    if plan.beta6 is not None:
+        _add_beta6_section(sections, plan.beta6, is_tr)
+
     return ReportDocument(
         metadata=metadata,
         provenance=provenance,
         sections=sections,
     )
+
+
+def _add_beta6_section(
+    sections: list[ReportSection],
+    b: Beta6Snapshot,
+    is_tr: bool,
+) -> None:
+    """Append the beta6 digital twin section to the report.
+
+    BETA6_SECTION_CAN_AUTO_APPROVE=NO
+    BETA6_SECTION_CAN_DISPATCH_CNC=NO
+    """
+    tg = b.tool_geometry
+    sv = b.stock_volume
+    mdt = b.machine_digital_twin
+
+    def _fmt(v: float | None) -> str:
+        return f"{v:.4f}" if v is not None else "N/A"
+
+    def _pct(v: float | None) -> str:
+        return f"{v:.1f}%" if v is not None else "N/A"
+
+    geom_items: list[tuple[str, str]] = [
+        # Tool geometry
+        ("Tool Geometry", tg.tool_geometry_source),
+        ("Tool Geometry Fidelity", tg.tool_geometry_fidelity),
+        ("Tool Geometry Provenance", tg.tool_geometry_provenance),
+        # Holder geometry
+        ("Holder Geometry", tg.holder_geometry_source),
+        ("Holder Geometry Fidelity", tg.holder_geometry_fidelity),
+        ("Holder Geometry Provenance", tg.holder_geometry_provenance),
+        # Tool assembly
+        ("Tool Assembly", "PARAMETRIC" if tg.stickout_mm is not None else "NOT_AVAILABLE"),
+        ("Tool Stickout (mm)", _fmt(tg.stickout_mm)),
+        ("Gauge Length (mm)", _fmt(tg.gauge_length_mm)),
+        ("Assembly Fidelity", tg.assembly_fidelity),
+    ]
+    sections.append(ReportSection(
+        section_id="09a_TOOL_GEOMETRY_BETA6",
+        title=(
+            "Beta6 Geometry Fidelity"
+            if not is_tr else
+            "Beta6 Geometri Doğruluğu"
+        ),
+        content=[ReportKeyValue(items=geom_items)],
+        provenance_note="CATALOG_PARAMETRIC — no fabricated geometry",
+    ))
+
+    stock_items: list[tuple[str, str]] = [
+        ("Stock Geometry", sv.stock_geometry_source),
+        ("Stock Fidelity", sv.stock_fidelity),
+        ("Initial Stock Volume (mm³)", _fmt(sv.initial_volume_mm3)),
+        ("Removed Volume (mm³)", _fmt(sv.removed_volume_mm3)),
+        ("Remaining Volume (mm³)", _fmt(sv.remaining_volume_mm3)),
+        ("Removal Percentage", _pct(sv.removal_pct)),
+        ("Removed Volume Method", sv.volume_method),
+        ("Removed Volume Fidelity", sv.volume_fidelity),
+        ("Remaining Material Volume (mm³)", _fmt(b.remaining_material_volume_mm3)),
+        ("Remaining Volume Method", b.remaining_volume_method),
+        ("Remaining Volume Fidelity", b.remaining_volume_fidelity),
+        ("Gouge Volume (mm³)", _fmt(b.gouge_volume_mm3)),
+        ("Gouge Volume Method", b.gouge_volume_method),
+        ("Gouge Volume Fidelity", b.gouge_volume_fidelity),
+    ]
+    sections.append(ReportSection(
+        section_id="09b_STOCK_VOLUME_BETA6",
+        title=(
+            "Beta6 Stock & Volume Analysis"
+            if not is_tr else
+            "Beta6 Stok & Hacim Analizi"
+        ),
+        content=[ReportKeyValue(items=stock_items)],
+        provenance_note=f"VOLUME_METHOD={sv.volume_method}",
+    ))
+
+    twin_items: list[tuple[str, str]] = [
+        ("Machine Architecture", mdt.architecture),
+        ("Axis Configuration", mdt.axis_config),
+        ("Simulation Quality Mode", mdt.simulation_quality_mode),
+        ("Machine Kinematics Status", mdt.kinematics_status),
+        ("Machine Motion Fidelity", mdt.machine_motion_fidelity),
+    ]
+
+    # Axis limits table (if populated)
+    limit_rows = []
+    for ax, vals in mdt.axis_limits.items():
+        limit_rows.append(TableRow(cells=[
+            ax,
+            str(vals.get("min_mm", "N/A")),
+            str(vals.get("max_mm", "N/A")),
+            str(vals.get("source", "CATALOG")),
+        ]))
+
+    # Current axis state
+    axis_state_rows = [
+        TableRow(cells=[ax, f"{pos:.3f} mm" if ax in ("X", "Y", "Z") else f"{pos:.3f}°"])
+        for ax, pos in mdt.current_axis_state.items()
+    ]
+
+    # Overtravel results
+    overtravel_rows = [
+        TableRow(cells=[
+            str(r.get("axis", "?")),
+            str(r.get("position_mm", "N/A")),
+            str(r.get("limit", "N/A")),
+            str(r.get("excess_mm", "N/A")),
+            str(r.get("verdict", "N/A")),
+        ])
+        for r in mdt.overtravel_results
+    ]
+
+    # Rotary limit results
+    rotary_rows = [
+        TableRow(cells=[
+            str(r.get("axis", "?")),
+            str(r.get("angle_deg", "N/A")),
+            str(r.get("limit_deg", "N/A")),
+            str(r.get("verdict", "N/A")),
+        ])
+        for r in mdt.rotary_limit_results
+    ]
+
+    # Collision results
+    collision_rows = [
+        TableRow(cells=[check, status])
+        for check, status in mdt.component_collision_results.items()
+    ]
+
+    twin_content: list = [ReportKeyValue(items=twin_items)]
+    if limit_rows:
+        twin_content.append(ReportTable(
+            headers=["Axis", "Min (mm/°)", "Max (mm/°)", "Source"],
+            rows=limit_rows,
+            caption="Axis limits — CATALOG data",
+        ))
+    if axis_state_rows:
+        twin_content.append(ReportTable(
+            headers=["Axis", "Position"],
+            rows=axis_state_rows,
+            caption="Current axis state",
+        ))
+    if overtravel_rows:
+        twin_content.append(ReportTable(
+            headers=["Axis", "Position", "Limit", "Excess (mm)", "Verdict"],
+            rows=overtravel_rows,
+            caption="Overtravel check results",
+        ))
+    if rotary_rows:
+        twin_content.append(ReportTable(
+            headers=["Axis", "Angle (°)", "Limit (°)", "Verdict"],
+            rows=rotary_rows,
+            caption="Rotary limit check results",
+        ))
+    if collision_rows:
+        twin_content.append(ReportTable(
+            headers=["Check", "Status"],
+            rows=collision_rows,
+            caption="Machine component collision results",
+        ))
+    twin_content.append(ReportWarningBox(
+        text=(
+            "DIGITAL_TWIN_CAN_APPROVE_PRODUCTION=NO. "
+            "DIGITAL_TWIN_CAN_DISPATCH_CNC=NO. "
+            "MACHINE_MOTION_FIDELITY="
+            + mdt.machine_motion_fidelity
+            + ". "
+            "SINGULARITY_CHECK=NOT_IMPLEMENTED."
+        ),
+        level="WARNING",
+    ))
+    sections.append(ReportSection(
+        section_id="09c_MACHINE_DIGITAL_TWIN_BETA6",
+        title=(
+            "Beta6 Machine Digital Twin"
+            if not is_tr else
+            "Beta6 Makine Dijital İkizi"
+        ),
+        content=twin_content,
+        provenance_note="CANDIDATE_ONLY — engineer review required",
+    ))
 
 
 def generate_autocam_report(

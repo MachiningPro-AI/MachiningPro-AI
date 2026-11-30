@@ -322,6 +322,74 @@ class MachineResult(BaseModel):
     z_travel_mm: float | None = None
     machine_limit_source: str = "CATALOG"
     status: str = "INSUFFICIENT_DATA"
+    # Phase R (beta6): architecture and axis configuration
+    architecture: str | None = None
+    axis_config: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Beta6 digital twin snapshot — Phases N-Z
+# ---------------------------------------------------------------------------
+
+class ToolGeometryBeta6(BaseModel):
+    """Beta6: tool + holder geometry snapshot."""
+    tool_geometry_source: str = "NOT_AVAILABLE"
+    tool_geometry_fidelity: str = "NOT_AVAILABLE"
+    tool_geometry_provenance: str = "NOT_AVAILABLE"
+    holder_geometry_source: str = "NOT_AVAILABLE"
+    holder_geometry_fidelity: str = "NOT_AVAILABLE"
+    holder_geometry_provenance: str = "NOT_AVAILABLE"
+    stickout_mm: float | None = None
+    gauge_length_mm: float | None = None
+    assembly_fidelity: str = "NOT_AVAILABLE"
+
+
+class StockVolumeBeta6(BaseModel):
+    """Beta6: stock geometry and volume data."""
+    stock_geometry_source: str = "NOT_AVAILABLE"
+    stock_fidelity: str = "NOT_AVAILABLE"
+    initial_volume_mm3: float | None = None
+    removed_volume_mm3: float | None = None
+    remaining_volume_mm3: float | None = None
+    removal_pct: float | None = None
+    volume_method: str = "NOT_AVAILABLE"
+    volume_fidelity: str = "NOT_AVAILABLE"
+    remaining_method: str = "NOT_AVAILABLE"
+    remaining_fidelity: str = "NOT_AVAILABLE"
+
+
+class MachineDigitalTwinBeta6(BaseModel):
+    """Beta6: machine digital twin state."""
+    architecture: str = "NOT_AVAILABLE"
+    axis_config: str = "NOT_AVAILABLE"
+    axis_limits: dict[str, Any] = Field(default_factory=dict)
+    current_axis_state: dict[str, float] = Field(default_factory=dict)
+    kinematics_status: str = "NOT_PERFORMED"
+    overtravel_results: list[dict[str, Any]] = Field(default_factory=list)
+    rotary_limit_results: list[dict[str, Any]] = Field(default_factory=list)
+    component_collision_results: dict[str, str] = Field(default_factory=dict)
+    simulation_quality_mode: str = "NOT_SET"
+    machine_motion_fidelity: str = "NOT_AVAILABLE"
+
+
+class Beta6Snapshot(BaseModel):
+    """Beta6 production-fidelity snapshot — Phases N-Z.
+
+    BETA6_SNAPSHOT_CAN_AUTO_APPROVE=NO
+    BETA6_SNAPSHOT_CAN_DISPATCH_CNC=NO
+    Loading or reloading this snapshot never promotes engineering approval.
+    """
+    tool_geometry: ToolGeometryBeta6 = Field(default_factory=ToolGeometryBeta6)
+    stock_volume: StockVolumeBeta6 = Field(default_factory=StockVolumeBeta6)
+    machine_digital_twin: MachineDigitalTwinBeta6 = Field(
+        default_factory=MachineDigitalTwinBeta6
+    )
+    gouge_volume_mm3: float | None = None
+    gouge_volume_method: str = "NOT_AVAILABLE"
+    gouge_volume_fidelity: str = "NOT_AVAILABLE"
+    remaining_material_volume_mm3: float | None = None
+    remaining_volume_method: str = "NOT_AVAILABLE"
+    remaining_volume_fidelity: str = "NOT_AVAILABLE"
 
 
 class AutoCamStageResult(BaseModel):
@@ -363,6 +431,9 @@ class AutoCamPlan(BaseModel):
 
     # Cost estimate — computed after cost_input submitted
     cost_estimate: AutoCamCostEstimate | None = None
+
+    # Beta6 digital twin snapshot — Phases N-Z
+    beta6: Beta6Snapshot | None = None
 
     @property
     def is_blocked(self) -> bool:
