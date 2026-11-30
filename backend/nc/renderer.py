@@ -97,22 +97,16 @@ def _render_block(block: NCBlock, profile: PostProcessorProfile) -> str | None:
 
         elif kind == "tool_change":
             tool_number = data.get("tool_number", 1)
-            pattern = profile.tool_change_pattern or "T{tool_number}M6"
-            parts.append(pattern.format(tool_number=tool_number))
+            if profile.tool_change_pattern:
+                parts.append(profile.tool_change_pattern.format(tool_number=tool_number))
+            else:
+                parts.append(f"( TOOL_CHANGE T{tool_number} )")
 
         elif kind == "work_offset_declaration":
             ref = data.get("ref", "WORK_OFFSET_1")
-            # Map work offset reference to standard G-code
-            _WORK_OFFSET_MAP = {
-                "WORK_OFFSET_1": "G54",
-                "WORK_OFFSET_2": "G55",
-                "WORK_OFFSET_3": "G56",
-                "WORK_OFFSET_4": "G57",
-                "WORK_OFFSET_5": "G58",
-                "WORK_OFFSET_6": "G59",
-            }
-            code = _WORK_OFFSET_MAP.get(ref, "G54")
-            parts.append(code)
+            code = profile.work_offset_commands.get(ref, "")
+            if code:
+                parts.append(code)
 
         elif kind == "motion":
             mt = data.get("motion_type", "")

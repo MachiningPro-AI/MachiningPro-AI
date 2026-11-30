@@ -96,6 +96,8 @@ class PostProcessorProfile(BaseModel):
 
     # optional tool change pattern
     tool_change_pattern: str | None = None
+    # work offset G-code commands keyed by WorkOffsetRef value
+    work_offset_commands: dict[str, str] = Field(default_factory=dict)
     # arc mode supported
     arc_modes: list[ArcMode] = Field(default_factory=list)
 
@@ -167,6 +169,10 @@ GENERIC_ISO_TEST = PostProcessorProfile(
     coolant_commands={"FLOOD": "M8", "OFF": "M9"},
     program_end_commands=["M30"],
     tool_change_pattern="T{tool_number}M6",
+    work_offset_commands={
+        "WORK_OFFSET_1": "G54", "WORK_OFFSET_2": "G55", "WORK_OFFSET_3": "G56",
+        "WORK_OFFSET_4": "G57", "WORK_OFFSET_5": "G58", "WORK_OFFSET_6": "G59",
+    },
     arc_modes=[ArcMode.CENTER_OFFSET, ArcMode.RADIUS],
     program_start_comment="( TEST-ONLY GENERIC ISO PROGRAM - NOT FOR MACHINE USE )",
     program_end_comment="( END OF TEST PROGRAM )",
@@ -228,6 +234,10 @@ FANUC_STYLE_3AXIS = PostProcessorProfile(
     coolant_commands={"FLOOD": "M08", "OFF": "M09"},
     program_end_commands=["M30"],
     tool_change_pattern="T{tool_number:02d}M06",
+    work_offset_commands={
+        "WORK_OFFSET_1": "G54", "WORK_OFFSET_2": "G55", "WORK_OFFSET_3": "G56",
+        "WORK_OFFSET_4": "G57", "WORK_OFFSET_5": "G58", "WORK_OFFSET_6": "G59",
+    },
     arc_modes=[ArcMode.CENTER_OFFSET, ArcMode.RADIUS],
     program_start_comment="( FANUC-STYLE ENGINEERING PREVIEW - NOT FOR MACHINE USE )",
     program_end_comment="( END OF FANUC-STYLE PREVIEW PROGRAM )",
@@ -290,6 +300,10 @@ HAAS_STYLE_3AXIS = PostProcessorProfile(
     coolant_commands={"FLOOD": "M08", "OFF": "M09"},
     program_end_commands=["M30"],
     tool_change_pattern="T{tool_number}M06",
+    work_offset_commands={
+        "WORK_OFFSET_1": "G54", "WORK_OFFSET_2": "G55", "WORK_OFFSET_3": "G56",
+        "WORK_OFFSET_4": "G57", "WORK_OFFSET_5": "G58", "WORK_OFFSET_6": "G59",
+    },
     arc_modes=[ArcMode.CENTER_OFFSET, ArcMode.RADIUS],
     program_start_comment="( HAAS-STYLE ENGINEERING PREVIEW - NOT FOR MACHINE USE )",
     program_end_comment="( END OF HAAS-STYLE PREVIEW PROGRAM )",
