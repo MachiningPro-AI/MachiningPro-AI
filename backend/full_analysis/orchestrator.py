@@ -196,7 +196,10 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
                 s,
                 StageStatus.BLOCKED if s == FullAnalysisStage.S01_INPUT_RESOLUTION
                 else StageStatus.NOT_PERFORMED,
-                blockers=["file_ref is required"] if s == FullAnalysisStage.S01_INPUT_RESOLUTION else [],
+                blockers=(
+                    ["file_ref is required"]
+                    if s == FullAnalysisStage.S01_INPUT_RESOLUTION else []
+                ),
                 missing=["file_ref"] if s == FullAnalysisStage.S01_INPUT_RESOLUTION else [],
             )
         result.overall_status = "BLOCKED"

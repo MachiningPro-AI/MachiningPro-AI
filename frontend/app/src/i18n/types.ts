@@ -2416,4 +2416,22 @@ export interface TranslationDictionary {
   autocam_reportFormatZip: string
   autocam_reportGenerating: string
   autocam_reportSafetyNote: string
+  // Full Auto Analysis (beta.7)
+  fullAutoAnalysis: string
+  fullAutoAnalysisTitle: string
+  runFullAnalysis: string
+  engineerReviewRequired: string
+  cannotApproveProduction: string
+  ncDownloadPreview: string
+  stageStatus_PASS: string
+  stageStatus_FAIL: string
+  stageStatus_BLOCKED: string
+  stageStatus_NOT_PROVIDED: string
+  stageStatus_NOT_PERFORMED: string
+  stageStatus_NOT_IMPLEMENTED: string
+  stageStatus_PARTIAL: string
+  stageStatus_WARNING: string
+  stageStatus_PENDING: string
+  ncRoundtripStatus: string
+  maxPositionDeviation: string
 }
