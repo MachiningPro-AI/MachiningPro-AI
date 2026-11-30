@@ -194,9 +194,135 @@ GENERIC_ISO_TEST = PostProcessorProfile(
     ],
 )
 
-# Registry of available profiles — only TEST_ONLY profiles at Level 12
+# ---------------------------------------------------------------------------
+# FANUC_STYLE_3AXIS — Engineering Preview
+#
+# Approximates Fanuc-style dialect for offline engineering preview only.
+# NOT certified for any Fanuc controller. NOT compatible with real Fanuc
+# machines without independent post-processor validation and engineer review.
+# ---------------------------------------------------------------------------
+
+FANUC_STYLE_3AXIS = PostProcessorProfile(
+    profile_id="FANUC_STYLE_3AXIS_v1_PREVIEW",
+    profile_name="Fanuc Style 3-Axis (Engineering Preview)",
+    dialect="FANUC_STYLE_PREVIEW",
+    certification_status=PostCertificationStatus.TEST_ONLY,
+    not_machine_certified=True,
+    not_dispatchable=True,
+    provenance=(
+        "ENGINEERING_PREVIEW: Fanuc-style dialect approximation. "
+        "NOT certified for any Fanuc controller. NOT compatible with real Fanuc "
+        "machines without independent post-processor validation and engineer review."
+    ),
+    supported_motion_codes={
+        "RAPID_LINEAR": "G0",
+        "FEED_LINEAR": "G1",
+        "ARC_CW": "G2",
+        "ARC_CCW": "G3",
+    },
+    unit_commands={"MM": "G21", "INCH": "G20"},
+    plane_commands={"XY": "G17", "XZ": "G18", "YZ": "G19"},
+    coordinate_mode_commands={"ABSOLUTE": "G90", "INCREMENTAL": "G91"},
+    feed_mode_commands={"FEED_PER_MINUTE": "G94", "FEED_PER_REV": "G95"},
+    spindle_commands={"CW": "M03", "CCW": "M04", "OFF": "M05"},
+    coolant_commands={"FLOOD": "M08", "OFF": "M09"},
+    program_end_commands=["M30"],
+    tool_change_pattern="T{tool_number:02d}M06",
+    arc_modes=[ArcMode.CENTER_OFFSET, ArcMode.RADIUS],
+    program_start_comment="( FANUC-STYLE ENGINEERING PREVIEW - NOT FOR MACHINE USE )",
+    program_end_comment="( END OF FANUC-STYLE PREVIEW PROGRAM )",
+    numeric_format=NumericFormat(decimal_places=3, leading_zero=True, trailing_zero=False),
+    block_numbers=BlockNumberConfig(enabled=True, start=1, increment=1),
+    maximum_line_length=255,
+    supported_motion_types=[
+        NCMotionType.RAPID_LINEAR,
+        NCMotionType.FEED_LINEAR,
+        NCMotionType.ARC_CW,
+        NCMotionType.ARC_CCW,
+    ],
+    supported_coordinate_modes=[NCCoordinateMode.ABSOLUTE, NCCoordinateMode.INCREMENTAL],
+    supported_unit_modes=[NCUnitMode.MM, NCUnitMode.INCH],
+    default_coordinate_mode=NCCoordinateMode.ABSOLUTE,
+    default_unit_mode=NCUnitMode.MM,
+    requires_unit_declaration=True,
+    requires_plane_declaration=True,
+    requires_coordinate_mode_declaration=True,
+    safety_banner_lines=[
+        "FANUC_STYLE_ENGINEERING_PREVIEW_ONLY",
+        "NOT_FOR_REAL_FANUC_CONTROLLER",
+        "MACHINE_REVIEW_REQUIRED",
+        "DO_NOT_DISPATCH_TO_CNC",
+    ],
+)
+
+
+# ---------------------------------------------------------------------------
+# HAAS_STYLE_3AXIS — Engineering Preview
+#
+# Approximates Haas-style dialect for offline engineering preview only.
+# NOT certified for any Haas controller. NOT compatible with real Haas
+# machines without independent post-processor validation and engineer review.
+# ---------------------------------------------------------------------------
+
+HAAS_STYLE_3AXIS = PostProcessorProfile(
+    profile_id="HAAS_STYLE_3AXIS_v1_PREVIEW",
+    profile_name="Haas Style 3-Axis (Engineering Preview)",
+    dialect="HAAS_STYLE_PREVIEW",
+    certification_status=PostCertificationStatus.TEST_ONLY,
+    not_machine_certified=True,
+    not_dispatchable=True,
+    provenance=(
+        "ENGINEERING_PREVIEW: Haas-style dialect approximation. "
+        "NOT certified for any Haas controller. NOT compatible with real Haas "
+        "machines without independent post-processor validation and engineer review."
+    ),
+    supported_motion_codes={
+        "RAPID_LINEAR": "G0",
+        "FEED_LINEAR": "G1",
+        "ARC_CW": "G2",
+        "ARC_CCW": "G3",
+    },
+    unit_commands={"MM": "G21", "INCH": "G20"},
+    plane_commands={"XY": "G17", "XZ": "G18", "YZ": "G19"},
+    coordinate_mode_commands={"ABSOLUTE": "G90", "INCREMENTAL": "G91"},
+    feed_mode_commands={"FEED_PER_MINUTE": "G94", "FEED_PER_REV": "G95"},
+    spindle_commands={"CW": "M03", "CCW": "M04", "OFF": "M05"},
+    coolant_commands={"FLOOD": "M08", "OFF": "M09"},
+    program_end_commands=["M30"],
+    tool_change_pattern="T{tool_number}M06",
+    arc_modes=[ArcMode.CENTER_OFFSET, ArcMode.RADIUS],
+    program_start_comment="( HAAS-STYLE ENGINEERING PREVIEW - NOT FOR MACHINE USE )",
+    program_end_comment="( END OF HAAS-STYLE PREVIEW PROGRAM )",
+    numeric_format=NumericFormat(decimal_places=3, leading_zero=True, trailing_zero=False),
+    block_numbers=BlockNumberConfig(enabled=False),
+    maximum_line_length=255,
+    supported_motion_types=[
+        NCMotionType.RAPID_LINEAR,
+        NCMotionType.FEED_LINEAR,
+        NCMotionType.ARC_CW,
+        NCMotionType.ARC_CCW,
+    ],
+    supported_coordinate_modes=[NCCoordinateMode.ABSOLUTE, NCCoordinateMode.INCREMENTAL],
+    supported_unit_modes=[NCUnitMode.MM, NCUnitMode.INCH],
+    default_coordinate_mode=NCCoordinateMode.ABSOLUTE,
+    default_unit_mode=NCUnitMode.MM,
+    requires_unit_declaration=True,
+    requires_plane_declaration=True,
+    requires_coordinate_mode_declaration=True,
+    safety_banner_lines=[
+        "HAAS_STYLE_ENGINEERING_PREVIEW_ONLY",
+        "NOT_FOR_REAL_HAAS_CONTROLLER",
+        "MACHINE_REVIEW_REQUIRED",
+        "DO_NOT_DISPATCH_TO_CNC",
+    ],
+)
+
+
+# Registry of available profiles — only TEST_ONLY / ENGINEERING_PREVIEW profiles at Level 12
 PROFILE_REGISTRY: dict[str, PostProcessorProfile] = {
     GENERIC_ISO_TEST.profile_id: GENERIC_ISO_TEST,
+    FANUC_STYLE_3AXIS.profile_id: FANUC_STYLE_3AXIS,
+    HAAS_STYLE_3AXIS.profile_id: HAAS_STYLE_3AXIS,
 }
 
 

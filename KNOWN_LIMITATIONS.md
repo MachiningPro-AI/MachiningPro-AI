@@ -172,3 +172,35 @@ Report sections 09a (Tool Geometry), 09b (Stock Volume), 09c (Machine Digital
 Twin) carry a safety warning: `DIGITAL_TWIN_CAN_APPROVE_PRODUCTION=NO`. These
 sections expose fidelity and provenance metadata but do not constitute an
 engineering approval or production release decision.
+
+---
+
+## 10. Full Auto Analysis + NC Generation (beta.7)
+
+**KL-33 — 5-axis (A/B/C) not supported in NC renderer**  
+The NC renderer (`backend/nc/renderer.py`) only emits X/Y/Z coordinates. Rotary
+axis words (A, B, C) are not generated. 5-axis simultaneous paths will produce
+geometrically incomplete NC text. Use only for 3-axis and 4-axis (A-axis) programs.  
+*Workaround:* Use a qualified 5-axis post-processor external to MachiningPro.
+
+**KL-34 — Post-processor profiles are ENGINEERING_PREVIEW; not machine-certified**  
+All beta.7 post-processor profiles (`FANUC_STYLE_3AXIS_v1_PREVIEW`,
+`HAAS_STYLE_3AXIS_v1_PREVIEW`, `GENERIC_ISO_TEST_v1`) carry `TEST_ONLY`
+certification status. They are **not** certified for any specific machine model,
+controller firmware version, or installation. Generated NC must not be loaded
+onto a CNC controller without qualified engineer review and machine-specific
+post-processor validation.  
+`NC_PROGRAM_CAN_DISPATCH_CNC=NO`
+
+**KL-35 — NC roundtrip uses regex-based position extraction, not full modal G-code parser**  
+The roundtrip verification (`backend/nc/roundtrip.py`) parses rendered G-code
+text using regex to extract X/Y/Z positions. Modal G-code state (absolute vs.
+incremental mode mid-program, work offset changes, canned cycles) is not fully
+tracked. Roundtrip PASS status indicates offline geometric fidelity of the
+rendered text, not CNC-controller equivalence.  
+`ROUNDTRIP_OFFLINE_ONLY`
+
+**KL-36 — Full Auto Analysis results are not cacheable across file changes**  
+`FullAnalysisResult` is persisted per `request_id` but results are not invalidated
+when the input STEP/CAD file changes. Re-upload the file and re-run analysis to
+ensure results correspond to the current part geometry.

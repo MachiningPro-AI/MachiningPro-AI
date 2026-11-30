@@ -1,0 +1,113 @@
+"""
+Full Auto Analysis data models — 25-stage pipeline.
+
+FULL_AUTO_ANALYSIS_CAN_APPROVE_PRODUCTION=NO
+FULL_AUTO_ANALYSIS_CAN_RELEASE_PRODUCTION=NO
+FULL_AUTO_ANALYSIS_CAN_DISPATCH_CNC=NO
+NC_PROGRAM_CAN_DISPATCH_CNC=NO
+NC_PROGRAM_PRODUCTION_RELEASE=NO
+REAL_MACHINE_WRITE_ENABLED=NO
+AUTO_APPROVAL_ADDED=NO
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+
+class FullAnalysisStage(StrEnum):
+    S01_INPUT_RESOLUTION = "S01_INPUT_RESOLUTION"
+    S02_CAD_IMPORT = "S02_CAD_IMPORT"
+    S03_GEOMETRY_VALIDATION = "S03_GEOMETRY_VALIDATION"
+    S04_FEATURE_RECOGNITION = "S04_FEATURE_RECOGNITION"
+    S05_MATERIAL_RESOLUTION = "S05_MATERIAL_RESOLUTION"
+    S06_STOCK_RESOLUTION = "S06_STOCK_RESOLUTION"
+    S07_MACHINE_SELECTION = "S07_MACHINE_SELECTION"
+    S08_TOOL_SELECTION = "S08_TOOL_SELECTION"
+    S09_HOLDER_SELECTION = "S09_HOLDER_SELECTION"
+    S10_CUTTING_PARAMETERS = "S10_CUTTING_PARAMETERS"
+    S11_OPERATION_PLANNING = "S11_OPERATION_PLANNING"
+    S12_AUTO_CAM = "S12_AUTO_CAM"
+    S13_TOOLPATH_GENERATION = "S13_TOOLPATH_GENERATION"
+    S14_STOCK_REMOVAL_SIMULATION = "S14_STOCK_REMOVAL_SIMULATION"
+    S15_GOUGE_CHECK = "S15_GOUGE_CHECK"
+    S16_COLLISION_CHECK = "S16_COLLISION_CHECK"
+    S17_KINEMATICS_VERIFICATION = "S17_KINEMATICS_VERIFICATION"
+    S18_REMAINING_MATERIAL = "S18_REMAINING_MATERIAL"
+    S19_CYCLE_TIME_ESTIMATION = "S19_CYCLE_TIME_ESTIMATION"
+    S20_COST_ESTIMATION = "S20_COST_ESTIMATION"
+    S21_REPORT_GENERATION = "S21_REPORT_GENERATION"
+    S22_NC_GENERATION = "S22_NC_GENERATION"
+    S23_NC_VERIFICATION = "S23_NC_VERIFICATION"
+    S24_NC_ROUNDTRIP = "S24_NC_ROUNDTRIP"
+    S25_ENGINEER_REVIEW_GATE = "S25_ENGINEER_REVIEW_GATE"
+
+
+class StageStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    PASS = "PASS"
+    FAIL = "FAIL"
+    PARTIAL = "PARTIAL"
+    WARNING = "WARNING"
+    NOT_PROVIDED = "NOT_PROVIDED"
+    NOT_VERIFIABLE = "NOT_VERIFIABLE"
+    NOT_PERFORMED = "NOT_PERFORMED"
+    INSUFFICIENT_DATA = "INSUFFICIENT_DATA"
+    NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
+    BLOCKED = "BLOCKED"
+
+
+@dataclass
+class StageResult:
+    stage: FullAnalysisStage
+    status: StageStatus
+    duration_ms: float = 0.0
+    inputs: dict[str, Any] = field(default_factory=dict)
+    outputs: dict[str, Any] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    missing_inputs: list[str] = field(default_factory=list)
+    blockers: list[str] = field(default_factory=list)
+    method: str = ""
+    fidelity: str = ""
+    provenance: str = ""
+
+
+@dataclass
+class FullAnalysisRequest:
+    file_ref: str
+    material_id: str | None = None
+    machine_id: str | None = None
+    quality_mode: str = "BALANCED"
+    post_profile_id: str = "GENERIC_ISO_TEST_v1"
+    features: list[dict[str, Any]] = field(default_factory=list)
+    stock_bbox: dict[str, float] | None = None
+    request_id: str = field(default_factory=lambda: str(uuid.uuid4())[:12])
+
+
+@dataclass
+class FullAnalysisResult:
+    request_id: str
+    request: FullAnalysisRequest
+    stages: list[StageResult] = field(default_factory=list)
+    overall_status: str = "PENDING"
+    total_duration_ms: float = 0.0
+    nc_program_text: str | None = None
+    nc_program_line_count: int = 0
+    roundtrip_status: str = "NOT_PERFORMED"
+    roundtrip_max_deviation_mm: float | None = None
+    blockers: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    # Safety invariants — hardcoded, never overridable
+    full_auto_analysis_can_approve_production: bool = False
+    full_auto_analysis_can_release_production: bool = False
+    full_auto_analysis_can_dispatch_cnc: bool = False
+    nc_program_can_dispatch_cnc: bool = False
+    nc_program_production_release: bool = False
+    real_machine_write_enabled: bool = False
+    auto_approval_added: bool = False
+    is_engineering_preview: bool = True

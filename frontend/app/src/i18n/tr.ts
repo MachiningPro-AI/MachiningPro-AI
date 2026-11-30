@@ -2413,4 +2413,23 @@ export const trTranslations: TranslationDictionary = {
   autocam_reportFormatZip: 'ZIP (tüm formatlar)',
   autocam_reportGenerating: 'Oluşturuluyor…',
   autocam_reportSafetyNote: 'Rapor yalnızca mühendislik incelemesi içindir. CNC gönderimi yok. Üretime çıkış yok.',
+
+  // Tam Otomatik Analiz (beta.7)
+  fullAutoAnalysis: 'Tam Otomatik Analiz',
+  fullAutoAnalysisTitle: 'Tam Otomatik Analiz',
+  runFullAnalysis: 'Tam Analizi Çalıştır',
+  engineerReviewRequired: 'Üretim kullanımından önce mühendis incelemesi gereklidir',
+  cannotApproveProduction: 'Tam Otomatik Analiz üretimi ONAYLAYAMAZ',
+  ncDownloadPreview: 'NC İndir (Mühendislik Önizlemesi)',
+  stageStatus_PASS: 'GEÇTİ',
+  stageStatus_FAIL: 'BAŞARISIZ',
+  stageStatus_BLOCKED: 'BLOKE',
+  stageStatus_NOT_PROVIDED: 'SAĞLANMADI',
+  stageStatus_NOT_PERFORMED: 'YAPILMADI',
+  stageStatus_NOT_IMPLEMENTED: 'UYGULANMADI',
+  stageStatus_PARTIAL: 'KISMİ',
+  stageStatus_WARNING: 'UYARI',
+  stageStatus_PENDING: 'BEKLEMEDE',
+  ncRoundtripStatus: 'NC Gidiş-Dönüş',
+  maxPositionDeviation: 'Maksimum Konum Sapması',
 }

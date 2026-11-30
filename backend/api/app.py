@@ -66,6 +66,7 @@ from .workflow import router as workflow_router
 from .workspace_cam import router as workspace_cam_router
 from .workspace_simulation import router as workspace_simulation_router
 from ..autocam.api import router as autocam_router
+from .full_analysis import router as full_analysis_router
 
 configure_logging(os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -133,6 +134,7 @@ app.include_router(reports_router)
 app.include_router(workspace_cam_router)
 app.include_router(workspace_simulation_router)
 app.include_router(autocam_router)
+app.include_router(full_analysis_router)
 
 
 # ---------------------------------------------------------------------------

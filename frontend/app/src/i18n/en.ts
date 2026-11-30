@@ -2413,4 +2413,23 @@ export const enTranslations: TranslationDictionary = {
   autocam_reportFormatZip: 'ZIP (all formats)',
   autocam_reportGenerating: 'Generating…',
   autocam_reportSafetyNote: 'Report is for engineering review only. No CNC dispatch. No production release.',
+
+  // Full Auto Analysis (beta.7)
+  fullAutoAnalysis: 'Full Auto Analysis',
+  fullAutoAnalysisTitle: 'Full Automatic Analysis',
+  runFullAnalysis: 'Run Full Analysis',
+  engineerReviewRequired: 'Engineer review required before any production use',
+  cannotApproveProduction: 'Full Auto Analysis CANNOT approve production',
+  ncDownloadPreview: 'Download NC (Engineering Preview)',
+  stageStatus_PASS: 'PASS',
+  stageStatus_FAIL: 'FAIL',
+  stageStatus_BLOCKED: 'BLOCKED',
+  stageStatus_NOT_PROVIDED: 'NOT PROVIDED',
+  stageStatus_NOT_PERFORMED: 'NOT PERFORMED',
+  stageStatus_NOT_IMPLEMENTED: 'NOT IMPLEMENTED',
+  stageStatus_PARTIAL: 'PARTIAL',
+  stageStatus_WARNING: 'WARNING',
+  stageStatus_PENDING: 'PENDING',
+  ncRoundtripStatus: 'NC Roundtrip',
+  maxPositionDeviation: 'Max Position Deviation',
 }
