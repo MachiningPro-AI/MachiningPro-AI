@@ -57,6 +57,9 @@ class NCMotion(BaseModel):
     # feed
     feed_mmpm: float | None = None
     source: NCSourceTrace = Field(default_factory=NCSourceTrace)
+    # roundtrip provenance — populated by renderer when annotating NC output
+    nc_line: int | None = None          # 1-indexed rendered output line number
+    source_nc_text: str | None = None   # the rendered G-code line for this motion
 
 
 class NCToolChange(BaseModel):

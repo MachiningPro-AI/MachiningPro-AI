@@ -8,15 +8,27 @@ ROUNDTRIP_OFFLINE_ONLY=YES
 IS_DISPATCHABLE=ALWAYS_FALSE
 PRODUCTION_RELEASED=NO
 NC_FILE_EXECUTED=NO
+NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+
+Metrics computed:
+  - max/mean/RMS position deviation (mm)
+  - position_mismatch_count (> POSITION_TOLERANCE_MM)
+  - feed_mismatch_count
+  - tool_mismatch_count
+  - wcs_mismatch_count
+  - motion_type_mismatch_count
+  - arc_mismatch_count
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 
+from .diff import compute_cam_nc_diff
 from .ir import NCProgram
+from .parser import ParsedNCParserStatus, parse_nc_to_motions
 from .postprocessor import PostProcessorProfile
+from .reconstruct import reconstruct_nc_path
 from .renderer import render_nc_program
 
 _POSITION_TOLERANCE_MM = 0.01
@@ -33,23 +45,43 @@ class MotionDeviation:
     segment_index: int
     position_deviation_mm: float
     feed_deviation_mmpm: float | None
-    is_cutting_match: bool
-    detail: str
+    is_cutting_match: bool  # True when position_deviation_mm <= POSITION_TOLERANCE_MM
+    feed_mismatch: bool = False
+    tool_mismatch: bool = False
+    wcs_mismatch: bool = False
+    motion_type_mismatch: bool = False
+    arc_mismatch: bool = False
+    detail: str = ""
 
 
 @dataclass
 class RoundtripResult:
-    status: str = "NOT_PERFORMED"  # PASS / FAIL / PARTIAL / NOT_PERFORMED
+    status: str = "NOT_PERFORMED"       # PASS | FAIL | PARTIAL | NOT_PERFORMED
+    # Position statistics
     max_position_deviation_mm: float = 0.0
-    mismatch_count: int = 0
+    mean_position_deviation_mm: float = 0.0
+    rms_position_deviation_mm: float = 0.0
+    # Mismatch counts
+    mismatch_count: int = 0             # position mismatches (alias for position_mismatch_count)
+    position_mismatch_count: int = 0
+    feed_mismatch_count: int = 0
+    tool_mismatch_count: int = 0
+    wcs_mismatch_count: int = 0
+    motion_type_mismatch_count: int = 0
+    arc_mismatch_count: int = 0
+    # Counts
     segment_count: int = 0
     matched_count: int = 0
+    # Detail
     deviations: list[MotionDeviation] = field(default_factory=list)
     nc_text_line_count: int = 0
+    parser_status: str = "NOT_PERFORMED"
+    # Safety invariants
     provenance: str = "ROUNDTRIP_OFFLINE_ONLY"
-    is_dispatchable: bool = False  # invariant — always False
+    is_dispatchable: bool = False
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    limitations: list[str] = field(default_factory=list)
 
 
 def _extract_ir_motions(program: NCProgram) -> list[dict]:
@@ -63,10 +95,14 @@ def _extract_ir_motions(program: NCProgram) -> list[dict]:
 
 
 def run_nc_roundtrip(inp: RoundtripInput) -> RoundtripResult:
-    """Run NC roundtrip: render NCProgram → parse G-code text → compare positions.
+    """Run NC roundtrip: render NCProgram → parse G-code text → compare.
+
+    Uses modal-state NC parser (parse_nc_to_motions) for position extraction.
+    Computes max/mean/RMS position deviation and feed/tool/WCS/motion-type/arc mismatches.
 
     ROUNDTRIP_OFFLINE_ONLY=YES
     IS_DISPATCHABLE=ALWAYS_FALSE
+    NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
     """
     result = RoundtripResult()
     result.is_dispatchable = False
@@ -74,6 +110,14 @@ def run_nc_roundtrip(inp: RoundtripInput) -> RoundtripResult:
     # Step 1: render NCProgram IR → G-code text
     render_result = render_nc_program(inp.program, inp.profile)
     result.nc_text_line_count = render_result.line_count
+
+    # Early exit: check IR motion count before parsing
+    ir_motions_early = _extract_ir_motions(inp.program)
+    if not ir_motions_early:
+        result.status = "NOT_PERFORMED"
+        result.warnings.append("No motion elements in NCProgram IR")
+        result.nc_text_line_count = render_result.line_count
+        return result
 
     if render_result.errors:
         result.status = "FAIL"
@@ -87,135 +131,104 @@ def run_nc_roundtrip(inp: RoundtripInput) -> RoundtripResult:
         result.warnings.append("Empty NC text — no motions to compare")
         return result
 
-    # Step 2: parse G-code text back
-    try:
-        from backend.interoperability.nc_motion import parse_nc_motion
-        parse_nc_motion(nc_text)
-    except Exception as exc:
+    # Step 2: parse G-code text using modal-state parser.
+    # ROUNDTRIP_INITIAL_POSITION_ASSUMED_ORIGIN=YES — the NC was generated from
+    # a CAM IR that begins at machine origin; supply (0,0,0) to prevent the
+    # first motion from being skipped due to UNKNOWN_INITIAL_POSITION_GUESSED=NO.
+    # NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+    parse_result = parse_nc_to_motions(
+        nc_text, initial_x=0.0, initial_y=0.0, initial_z=0.0
+    )
+    result.parser_status = parse_result.status.value
+
+    if parse_result.status == ParsedNCParserStatus.INVALID_PROGRAM:
         result.status = "FAIL"
-        result.errors.append(f"PARSE_FAILED: {exc}")
+        result.errors.append(f"PARSE_INVALID: {parse_result.limitations}")
         return result
 
-    # Step 3: extract motion XYZ from parsed segments
-    # NcMotionResult.segments gives tool-change-bounded segments with distances,
-    # but not individual positions. We need to do position tracking ourselves.
-    parsed_positions = _extract_positions_from_text(nc_text)
-
-    # Step 4: extract IR motions
-    ir_motions = _extract_ir_motions(inp.program)
-
-    result.segment_count = len(ir_motions)
-    if result.segment_count == 0:
+    if parse_result.status == ParsedNCParserStatus.INSUFFICIENT_DATA:
         result.status = "NOT_PERFORMED"
-        result.warnings.append("No motion elements in NCProgram IR")
+        result.warnings.append("NC parser returned INSUFFICIENT_DATA — no motions parsed")
+        result.limitations.extend(parse_result.limitations)
         return result
 
-    # Step 5: compare IR positions vs parsed positions
-    compare_count = min(len(ir_motions), len(parsed_positions))
+    nc_motions = parse_result.motions
+
+    # Step 3: use IR motions already extracted above
+    result.segment_count = len(ir_motions_early)
+
+    if not nc_motions:
+        result.status = "NOT_PERFORMED"
+        result.warnings.append("NC parser produced no motion records")
+        result.limitations.extend(parse_result.limitations)
+        return result
+
+    # Step 4: reconstruct NC 3D path
+    nc_path = reconstruct_nc_path(nc_motions)
+
+    # Step 5: compute CAM-vs-NC alignment diff
+    diff = compute_cam_nc_diff(inp.program.blocks, nc_motions, nc_path.segments)
+
+    # Step 6: map diff results to RoundtripResult fields
+    result.max_position_deviation_mm = diff.max_position_deviation_mm
+    result.mean_position_deviation_mm = diff.mean_position_deviation_mm
+    result.rms_position_deviation_mm = diff.rms_position_deviation_mm
+    result.matched_count = diff.matched_count
+    result.position_mismatch_count = diff.position_mismatch_count
+    result.mismatch_count = diff.position_mismatch_count  # alias
+    result.feed_mismatch_count = diff.feed_mismatch_count
+    result.tool_mismatch_count = diff.tool_mismatch_count
+    result.wcs_mismatch_count = diff.wcs_mismatch_count
+    result.motion_type_mismatch_count = diff.motion_type_mismatch_count
+    result.arc_mismatch_count = diff.arc_mismatch_count
+    result.limitations = diff.limitations + parse_result.limitations
+
+    # Map to MotionDeviation list for backward compatibility
     deviations: list[MotionDeviation] = []
-    max_dev = 0.0
-    mismatch_count = 0
-    matched_count = 0
-
-    for i in range(compare_count):
-        ir_m = ir_motions[i]
-        parsed_pos = parsed_positions[i]
-
-        ir_x = ir_m.get("x", 0.0) or 0.0
-        ir_y = ir_m.get("y", 0.0) or 0.0
-        ir_z = ir_m.get("z", 0.0) or 0.0
-
-        px = parsed_pos.get("x", 0.0) or 0.0
-        py = parsed_pos.get("y", 0.0) or 0.0
-        pz = parsed_pos.get("z", 0.0) or 0.0
-
-        dx = ir_x - px
-        dy = ir_y - py
-        dz = ir_z - pz
-        dev = math.sqrt(dx * dx + dy * dy + dz * dz)
-
-        feed_dev: float | None = None
-        ir_feed = ir_m.get("feed_rate")
-        parsed_feed = parsed_pos.get("feed")
-        if ir_feed is not None and parsed_feed is not None:
-            feed_dev = abs(ir_feed - parsed_feed)
-
-        is_match = dev <= _POSITION_TOLERANCE_MM
-        if not is_match:
-            mismatch_count += 1
-        else:
-            matched_count += 1
-
-        if dev > max_dev:
-            max_dev = dev
-
+    for sd in diff.deviations:
+        feed_dev = None
+        if sd.cam_feed_mmpm is not None and sd.nc_feed_mmpm is not None:
+            feed_dev = abs(sd.cam_feed_mmpm - sd.nc_feed_mmpm)
         deviations.append(MotionDeviation(
-            segment_index=i,
-            position_deviation_mm=dev,
+            segment_index=sd.cam_index,
+            position_deviation_mm=sd.position_deviation_mm,
             feed_deviation_mmpm=feed_dev,
-            is_cutting_match=is_match,
-            detail=(
-                    f"IR({ir_x:.3f},{ir_y:.3f},{ir_z:.3f})"
-                    f" vs parsed({px:.3f},{py:.3f},{pz:.3f}) dev={dev:.4f}mm"
-                ),
+            is_cutting_match=sd.within_tolerance,
+            feed_mismatch=sd.feed_mismatch,
+            tool_mismatch=sd.tool_mismatch,
+            wcs_mismatch=sd.wcs_mismatch,
+            motion_type_mismatch=sd.motion_type_mismatch,
+            arc_mismatch=sd.arc_mismatch,
+            detail=sd.detail,
         ))
-
     result.deviations = deviations
-    result.matched_count = matched_count
-    result.mismatch_count = mismatch_count
-    result.max_position_deviation_mm = max_dev
 
-    if compare_count == 0:
+    # Determine overall status
+    # Count mismatch is a warning, not a fail (extra NC motions can be preamble/epilogue)
+    if diff.compared_count == 0:
         result.status = "NOT_PERFORMED"
-    elif mismatch_count == 0:
+    elif (diff.position_mismatch_count == 0
+            and diff.feed_mismatch_count == 0
+            and diff.tool_mismatch_count == 0
+            and diff.wcs_mismatch_count == 0
+            and diff.motion_type_mismatch_count == 0
+            and diff.arc_mismatch_count == 0):
         result.status = "PASS"
-    elif matched_count > 0:
+    elif diff.matched_count > 0:
         result.status = "PARTIAL"
     else:
         result.status = "FAIL"
 
+    if parse_result.unknown_start_skipped_count > 0:
+        result.warnings.append(
+            f"NC_PARSER_SKIPPED={parse_result.unknown_start_skipped_count} "
+            "motions with unknown start position."
+        )
+    if diff.cam_segment_count != diff.nc_segment_count:
+        result.warnings.append(
+            f"COUNT_MISMATCH: CAM={diff.cam_segment_count} NC={diff.nc_segment_count}. "
+            f"Compared first {diff.compared_count} pairs."
+        )
+
     result.is_dispatchable = False
     return result
-
-
-def _extract_positions_from_text(nc_text: str) -> list[dict]:
-    """Extract XYZ positions from G-code text lines (simple regex pass).
-
-    Returns list of dicts with x/y/z/feed for each motion line.
-    """
-    import re
-
-    positions = []
-    cur_x = 0.0
-    cur_y = 0.0
-    cur_z = 0.0
-    cur_feed: float | None = None
-
-    for line in nc_text.splitlines():
-        line = line.strip().upper()
-        # skip comments and empty lines
-        if not line or line.startswith("(") or line.startswith(";"):
-            continue
-        # only process lines with motion G-codes
-        _motion_re = r"\bG0\b|\bG00\b|\bG1\b|\bG01\b|\bG2\b|\bG02\b|\bG3\b|\bG03\b"
-        is_motion = bool(re.search(_motion_re, line))
-        if not is_motion:
-            continue
-
-        m_x = re.search(r"X([-+]?\d*\.?\d+)", line)
-        m_y = re.search(r"Y([-+]?\d*\.?\d+)", line)
-        m_z = re.search(r"Z([-+]?\d*\.?\d+)", line)
-        m_f = re.search(r"F([-+]?\d*\.?\d+)", line)
-
-        if m_x:
-            cur_x = float(m_x.group(1))
-        if m_y:
-            cur_y = float(m_y.group(1))
-        if m_z:
-            cur_z = float(m_z.group(1))
-        if m_f:
-            cur_feed = float(m_f.group(1))
-
-        positions.append({"x": cur_x, "y": cur_y, "z": cur_z, "feed": cur_feed})
-
-    return positions

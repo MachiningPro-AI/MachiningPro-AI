@@ -462,6 +462,14 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
             )
             result.roundtrip_status = rt_result.status
             result.roundtrip_max_deviation_mm = rt_result.max_position_deviation_mm
+            result.roundtrip_mean_deviation_mm = rt_result.mean_position_deviation_mm
+            result.roundtrip_rms_deviation_mm = rt_result.rms_position_deviation_mm
+            result.roundtrip_feed_mismatch_count = rt_result.feed_mismatch_count
+            result.roundtrip_tool_mismatch_count = rt_result.tool_mismatch_count
+            result.roundtrip_wcs_mismatch_count = rt_result.wcs_mismatch_count
+            result.roundtrip_motion_type_mismatch_count = rt_result.motion_type_mismatch_count
+            result.roundtrip_arc_mismatch_count = rt_result.arc_mismatch_count
+            result.roundtrip_parser_status = rt_result.parser_status
         except Exception as exc:
             fa_stages[FullAnalysisStage.S24_NC_ROUNDTRIP] = _stage(
                 FullAnalysisStage.S24_NC_ROUNDTRIP,

@@ -30,6 +30,14 @@ interface FullAnalysisResult {
   nc_program_line_count: number
   roundtrip_status: string
   roundtrip_max_deviation_mm: number | null
+  roundtrip_mean_deviation_mm: number | null
+  roundtrip_rms_deviation_mm: number | null
+  roundtrip_feed_mismatch_count: number
+  roundtrip_tool_mismatch_count: number
+  roundtrip_wcs_mismatch_count: number
+  roundtrip_motion_type_mismatch_count: number
+  roundtrip_arc_mismatch_count: number
+  roundtrip_parser_status: string
   blockers: string[]
   warnings: string[]
   stages: StageResult[]

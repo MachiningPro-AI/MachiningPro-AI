@@ -663,3 +663,100 @@ export async function requestNcChangeReview(
     body: JSON.stringify(req),
   })
 }
+
+// ---------------------------------------------------------------------------
+// NC 3D Overlay types (NC_3D_OVERLAY_READY=PARTIAL, beta.8)
+// Backend data model for CAM-vs-NC 3D overlay visualization.
+//
+// HARD RULE: nc_segments geometry originates from parsed NC only.
+//   NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+//   IS_DISPATCHABLE=ALWAYS_FALSE
+// ---------------------------------------------------------------------------
+
+export type NcOverlayModeValue =
+  | 'CAM_ONLY'
+  | 'NC_ONLY'
+  | 'CAM_VS_NC_OVERLAY'
+  | 'DIFFERENCE_ONLY'
+
+export interface NcOverlaySegment {
+  source: 'CAM' | 'NC'
+  sequence: number
+  motion_code: string         // "G0"|"G1"|"G2"|"G3" or CAM motion type string
+  is_rapid: boolean
+  is_arc: boolean
+  start: [number, number, number]   // absolute mm
+  end: [number, number, number]     // absolute mm
+  arc_center: [number, number, number] | null   // absolute mm; null for linear
+  arc_radius: number | null
+  arc_plane: string | null
+  feed_mmpm: number | null
+  tool_id_raw: string | null        // NC only; NOT catalog-mapped
+  wcs: string | null
+  position_deviation_mm: number | null
+  has_mismatch: boolean
+  provenance: string
+}
+
+export interface NcSegmentDeviation {
+  cam_index: number
+  nc_index: number
+  nc_line: number
+  position_deviation_mm: number
+  within_tolerance: boolean
+  feed_mismatch: boolean
+  tool_mismatch: boolean
+  wcs_mismatch: boolean
+  motion_type_mismatch: boolean
+  arc_mismatch: boolean
+  cam_feed_mmpm: number | null
+  nc_feed_mmpm: number | null
+  cam_tool_number: number | null
+  nc_tool_id_raw: string | null
+  cam_wcs_ref: string | null
+  nc_wcs: string | null
+  cam_motion_type: string
+  nc_motion_code: string
+  cam_arc_radius: number | null
+  nc_arc_radius: number | null
+  detail: string
+}
+
+export interface CamNcAlignmentDiff {
+  position_tolerance_mm: number
+  position_tolerance_source: string
+  cam_segment_count: number
+  nc_segment_count: number
+  compared_count: number
+  matched_count: number
+  position_mismatch_count: number
+  feed_mismatch_count: number
+  tool_mismatch_count: number
+  wcs_mismatch_count: number
+  motion_type_mismatch_count: number
+  arc_mismatch_count: number
+  max_position_deviation_mm: number
+  mean_position_deviation_mm: number
+  rms_position_deviation_mm: number
+  deviations: NcSegmentDeviation[]
+  limitations: string[]
+  status: string
+  provenance: string
+  // Immutable safety flags — always false
+  is_dispatchable: false
+  cam_nc_diff_equals_machine_verification: false
+  nc_file_executed: false
+}
+
+export interface NcOverlayViewModel {
+  cam_segments: NcOverlaySegment[]
+  nc_segments: NcOverlaySegment[]
+  diff: CamNcAlignmentDiff | null
+  available_modes: NcOverlayModeValue[]
+  overlay_status: string    // "PARTIAL" in beta.8
+  overlay_note: string
+  // Immutable safety flags — always false
+  is_dispatchable: false
+  nc_reconstructed_geometry_from_parsed_nc_only: true
+  nc_file_executed: false
+}

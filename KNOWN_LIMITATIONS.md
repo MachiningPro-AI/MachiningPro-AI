@@ -192,22 +192,32 @@ onto a CNC controller without qualified engineer review and machine-specific
 post-processor validation.  
 `NC_PROGRAM_CAN_DISPATCH_CNC=NO`
 
-**KL-35 — NC roundtrip uses regex-based position extraction, not full modal G-code parser**  
-The roundtrip verification (`backend/nc/roundtrip.py`) parses rendered G-code
-text using regex to extract X/Y/Z positions. Modal G-code state (absolute vs.
-incremental mode mid-program, work offset changes, canned cycles) is not fully
-tracked. Roundtrip PASS status indicates offline geometric fidelity of the
-rendered text, not CNC-controller equivalence.  
-`ROUNDTRIP_OFFLINE_ONLY`
+**KL-35 — NC roundtrip uses full modal G-code parser (beta.8+); R-format arcs not reconstructed**  
+The roundtrip verification (`backend/nc/roundtrip.py`) uses a full modal-state
+NC parser (`backend/nc/parser.py`) tracking G0/G1/G2/G3, G17/18/19 (plane),
+G20/21 (units), G90/91 (absolute/incremental), G54–G59 (WCS), T+M6 (tool),
+and F words. R-format arcs (`G2 R10`) are not reconstructed
+(ARC_FALLBACK_TO_CHORD=NO). Canned cycles are not supported. Roundtrip PASS
+status indicates offline geometric fidelity of the rendered text, not
+CNC-controller equivalence.  
+`ROUNDTRIP_OFFLINE_ONLY · R_FORMAT_ARC_SKIPPED`
 
 **KL-36 — Full Auto Analysis results are not cacheable across file changes**  
 `FullAnalysisResult` is persisted per `request_id` but results are not invalidated
 when the input STEP/CAD file changes. Re-upload the file and re-run analysis to
 ensure results correspond to the current part geometry.
 
-**KL-37 — NC visualization is text-only; 3D CAM-vs-NC overlay not implemented**  
-`FullAutoAnalysisPage` renders the generated NC program as a text preview (first 20
-lines). A 3D graphical overlay comparing the CAM toolpath geometry with the
-reconstructed NC motion path is not yet implemented. Stage S24 (NC roundtrip)
-provides numerical position deviation only.  
-`NC_VISUALIZATION_MODE=TEXT_ONLY · NC_OVERLAY_READY=NO`
+**KL-37 — NC 3D overlay backend complete (beta.8); frontend 3D rendering deferred — PARTIAL**  
+`backend/nc/overlay.py` provides `NcOverlayViewModel` with CAM and NC segments
+for all four modes (CAM_ONLY, NC_ONLY, CAM_VS_NC_OVERLAY, DIFFERENCE_ONLY).
+Frontend 3D WebGL/Three.js rendering in the CAD/CAM workspace panel is deferred.
+`FullAutoAnalysisPage` still renders NC as text; numerical deviation metrics are
+shown in stage S24.  
+`NC_3D_OVERLAY_READY=PARTIAL · BACKEND_DATA_MODEL=YES · FRONTEND_3D_RENDERING=DEFERRED`
+
+**KL-38 — NC overlay frontend 3D rendering deferred to future sprint**  
+`NcOverlayViewModel` data is built by `build_nc_overlay()` and typed in the
+frontend (`NcOverlayViewModel` in `nc_path.ts`). No 3D canvas component renders
+it in beta.8. Scheduled for a future sprint when the CAD/CAM workspace Three.js
+integration is extended.  
+`NC_3D_RENDERING_SPRINT=DEFERRED`

@@ -100,6 +100,14 @@ class FullAnalysisResult:
     nc_program_line_count: int = 0
     roundtrip_status: str = "NOT_PERFORMED"
     roundtrip_max_deviation_mm: float | None = None
+    roundtrip_mean_deviation_mm: float | None = None
+    roundtrip_rms_deviation_mm: float | None = None
+    roundtrip_feed_mismatch_count: int = 0
+    roundtrip_tool_mismatch_count: int = 0
+    roundtrip_wcs_mismatch_count: int = 0
+    roundtrip_motion_type_mismatch_count: int = 0
+    roundtrip_arc_mismatch_count: int = 0
+    roundtrip_parser_status: str = "NOT_PERFORMED"
     blockers: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     # Safety invariants — hardcoded, never overridable
