@@ -45,6 +45,7 @@ import {
   MAX_BOTTOM_HEIGHT,
   loadWorkspaceLayout,
   saveWorkspaceLayout,
+  DEFAULT_NC_OVERLAY_STATE,
 } from '../components/workspace/WorkspaceTypes'
 import type {
   BackgroundPreset,
@@ -62,6 +63,8 @@ import type {
   StockBbox,
   SimulationState,
   AnimSpeed,
+  NcOverlayState,
+  NcOverlayModeUI,
 } from '../components/workspace/WorkspaceTypes'
 import type { PreviewMesh } from '../services/engineeringImport'
 import { detectAndImport } from '../services/engineeringImport'
@@ -74,6 +77,8 @@ import {
 } from '../services/simulationService'
 import type { SimulationResultFE } from '../services/simulationService'
 import { generateWorkspaceCamPlan } from '../services/workspaceCam'
+import { runNcReconstructAndDiff } from '../services/nc_path'
+import type { CamSegmentIn } from '../services/nc_path'
 
 // ---------------------------------------------------------------------------
 // Menu bar
@@ -570,6 +575,13 @@ export default function CadCamWorkspacePage() {
   const [simState,   setSimState]   = useState<SimulationState>(DEFAULT_SIMULATION_STATE)
   const [simRunning, setSimRunning] = useState(false)
 
+  // ── NC Overlay state (beta.8 Part 2) ──────────────────────────────────────
+  // NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+  // IS_DISPATCHABLE=ALWAYS_FALSE
+  const [ncOverlay,     setNcOverlay]     = useState<NcOverlayState>(DEFAULT_NC_OVERLAY_STATE)
+  const [ncOverlayMode, setNcOverlayMode] = useState<NcOverlayModeUI>('CAM_VS_NC_OVERLAY')
+  const [generatedNcText, setGeneratedNcText] = useState<string | null>(null)
+
   // ── Viewport visibility toggles ────────────────────────────────────────────
   const [showTool,      setShowTool]      = useState(true)
   const [showHolder,    setShowHolder]    = useState(false)
@@ -922,6 +934,44 @@ export default function CadCamWorkspacePage() {
     }
   }, [workflow, stockBbox, mesh, token])
 
+  // ── NC Overlay callbacks (beta.8 Part 2) ──────────────────────────────────
+
+  const handleNcRunReconstruct = useCallback(async () => {
+    const ncText = generatedNcText ?? ncOverlay.ncText
+    if (!ncText) return
+
+    setNcOverlay(prev => ({ ...prev, loading: true, error: null }))
+
+    // Build CAM segments from current toolpath groups for diff
+    const camSegments: CamSegmentIn[] = workflow?.toolpathGroups.flatMap(g => {
+      const pts = g.points
+      const result: CamSegmentIn[] = []
+      for (let i = 0; i + 3 < pts.length; i += 3) {
+        result.push({
+          start: [pts[i]!, pts[i+1]!, pts[i+2]!] as [number,number,number],
+          end:   [pts[i+3]!, pts[i+4]!, pts[i+5]!] as [number,number,number],
+          motion_code: g.motionType === 'RAPID' ? 'G0' : 'G1',
+        })
+      }
+      return result
+    }) ?? []
+
+    try {
+      const resp = await runNcReconstructAndDiff({
+        nc_text: ncText,
+        cam_segments: camSegments.length > 0 ? camSegments : undefined,
+      })
+      setNcOverlay(prev => ({ ...prev, loading: false, data: resp, ncText }))
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'NC reconstruction failed'
+      setNcOverlay(prev => ({ ...prev, loading: false, error: msg }))
+    }
+  }, [generatedNcText, ncOverlay.ncText, workflow])
+
+  const handleNcSelectSequence = useCallback((seq: number | null) => {
+    setNcOverlay(prev => ({ ...prev, selectedSequence: seq }))
+  }, [])
+
   // ── Animation controls ─────────────────────────────────────────────────────
 
   const handleAnimPlay  = useCallback(() => setAnimPlaying(true),  [])
@@ -1169,6 +1219,10 @@ export default function CadCamWorkspacePage() {
               onEntityHover={selActions.setHover}
               onMeasurePoint={selActions.addMeasurePoint}
               onClearSelection={selActions.clearSelection}
+              ncOverlaySegments={ncOverlay.data?.nc_segments}
+              ncOverlayMode={ncOverlayMode}
+              ncSelectedSequence={ncOverlay.selectedSequence}
+              showNcOverlay={ncOverlay.data !== null}
             />
 
             {/* Viewer toolbar overlay — MUST 14 */}
@@ -1303,6 +1357,12 @@ export default function CadCamWorkspacePage() {
             panelHeight={layout.bottomHeight}
             collapsed={layout.collapsedBottom}
             onCollapse={handleCollapseBottom}
+            ncOverlay={ncOverlay}
+            ncOverlayMode={ncOverlayMode}
+            onNcOverlayModeChange={setNcOverlayMode}
+            onNcSelectSequence={handleNcSelectSequence}
+            onNcRunReconstruct={handleNcRunReconstruct}
+            ncTextAvailable={!!(generatedNcText ?? ncOverlay.ncText)}
           />
         )}
       </div>

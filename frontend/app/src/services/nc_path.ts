@@ -760,3 +760,120 @@ export interface NcOverlayViewModel {
   nc_reconstructed_geometry_from_parsed_nc_only: true
   nc_file_executed: false
 }
+
+// ---------------------------------------------------------------------------
+// NC Reconstruct-and-Diff API  (beta.8 Part 2)
+// POST /api/nc-path/reconstruct-and-diff
+//
+// Safety:
+//   IS_DISPATCHABLE=ALWAYS_FALSE
+//   NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+//   NC_FILE_EXECUTED=NO
+//   NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO
+// ---------------------------------------------------------------------------
+
+export interface CamSegmentIn {
+  motion_type: string
+  x: number
+  y: number
+  z: number
+  feed_rate?: number | null
+  tool_number?: number | null
+  wcs_ref?: string | null
+  i?: number | null
+  j?: number | null
+  k?: number | null
+}
+
+export interface NcReconstructRequest {
+  nc_text: string
+  cam_segments?: CamSegmentIn[] | null
+  initial_x?: number
+  initial_y?: number
+  initial_z?: number
+}
+
+export interface NcSegmentOut {
+  sequence: number
+  nc_line: number
+  source_text: string
+  motion_code: string    // "G0"|"G1"|"G2"|"G3"
+  is_rapid: boolean
+  is_arc: boolean
+  start: [number, number, number]
+  end: [number, number, number]
+  arc_center: [number, number, number] | null
+  arc_radius: number | null
+  arc_plane: string | null
+  arc_fidelity: string | null    // "EXACT" or null
+  feed_mmpm: number | null
+  tool_id_raw: string | null
+  wcs: string | null
+  provenance: string
+  // Deviation (populated when diff available)
+  position_deviation_mm: number | null
+  within_tolerance: boolean | null
+  feed_mismatch: boolean
+  tool_mismatch: boolean
+  wcs_mismatch: boolean
+  motion_type_mismatch: boolean
+  arc_mismatch: boolean
+}
+
+export interface WcsChangeOut {
+  sequence: number
+  nc_line: number
+  from_wcs: string | null
+  to_wcs: string
+}
+
+export interface NcDiffSummaryOut {
+  cam_segment_count: number
+  nc_segment_count: number
+  compared_count: number
+  matched_count: number
+  max_position_deviation_mm: number
+  mean_position_deviation_mm: number
+  rms_position_deviation_mm: number
+  position_mismatch_count: number
+  feed_mismatch_count: number
+  tool_mismatch_count: number
+  wcs_mismatch_count: number
+  motion_type_mismatch_count: number
+  arc_mismatch_count: number
+  position_tolerance_mm: number
+  status: string
+  limitations: string[]
+  // Safety — always false
+  is_dispatchable: false
+  cam_nc_diff_equals_machine_verification: false
+}
+
+export interface NcReconstructResponse {
+  nc_segments: NcSegmentOut[]
+  diff: NcDiffSummaryOut | null
+  wcs_changes: WcsChangeOut[]
+  wcs_change_count: number
+  parser_status: string
+  nc_text_line_count: number
+  total_segment_count: number
+  arc_segment_count: number
+  limitations: string[]
+  // Safety — immutable (HARD RULE 3: none of these may ever be true)
+  is_dispatchable: false
+  nc_file_executed: false
+  nc_reconstructed_geometry_from_parsed_nc_only: true
+  nc_verification_can_approve_production: false
+  nc_verification_can_release_production: false
+  nc_program_can_dispatch_cnc: false
+  real_machine_write_found: false
+}
+
+export async function runNcReconstructAndDiff(
+  req: NcReconstructRequest
+): Promise<NcReconstructResponse> {
+  return api<NcReconstructResponse>('/nc-path/reconstruct-and-diff', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  })
+}

@@ -30,6 +30,10 @@ from backend.compatibility.engine import (
     _TOOLS,
 )
 from backend.interoperability.nc_motion import NcMotionResult, parse_nc_motion
+from backend.nc.diff import compute_cam_nc_diff
+from backend.nc.ir import NCBlock
+from backend.nc.parser import ParsedNCParserStatus, parse_nc_to_motions
+from backend.nc.reconstruct import reconstruct_nc_path
 from backend.process_planning.engineering_review import (
     NCProgramEngineeringReview,
     build_engineering_review,
@@ -357,4 +361,284 @@ def nc_change_review(req: NcChangeReviewRequest) -> NCProgramChangeReview:
         nc_text_baseline=req.nc_text_baseline,
         nc_text_current=req.nc_text_current,
         change_review_id=req.change_review_id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# NC 3D Reconstruction and CAM/NC Overlay  (beta.8)
+# POST /api/nc-path/reconstruct-and-diff
+#
+# Safety:
+#   IS_DISPATCHABLE=ALWAYS_FALSE
+#   NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+#   NC_FILE_EXECUTED=NO
+#   NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO
+# ---------------------------------------------------------------------------
+
+class CamSegmentIn(BaseModel):
+    """One CAM segment as supplied by the client for CAM-vs-NC diff.
+
+    Matches the NCMotion field names. Used to reconstruct a minimal
+    NCBlock list so compute_cam_nc_diff can be called.
+    """
+    motion_type: str = "FEED_LINEAR"
+    x: float = 0.0
+    y: float = 0.0
+    z: float = 0.0
+    feed_rate: float | None = None
+    tool_number: int | None = None
+    wcs_ref: str | None = None
+    # arc offsets (optional)
+    i: float | None = None
+    j: float | None = None
+    k: float | None = None
+
+
+class NcReconstructRequest(BaseModel):
+    """Request body for NC 3D reconstruction and optional CAM/NC diff.
+
+    nc_text: rendered G-code (not executed — data only)
+    cam_segments: optional ordered list of CAM motion segments for diff
+    initial_x/y/z: machine start position (default 0,0,0 — rendered NC origin)
+    """
+    nc_text: str = Field(..., description="Rendered G-code text (not executed — data only).")
+    cam_segments: list[CamSegmentIn] | None = Field(
+        None,
+        description="Optional CAM motion segments in order for CAM-vs-NC diff.",
+    )
+    initial_x: float = 0.0
+    initial_y: float = 0.0
+    initial_z: float = 0.0
+
+
+class NcSegmentOut(BaseModel):
+    """Serialized ReconstructedNCSegment."""
+    sequence: int
+    nc_line: int
+    source_text: str
+    motion_code: str
+    is_rapid: bool
+    is_arc: bool
+    start: list[float]       # [x, y, z]
+    end: list[float]         # [x, y, z]
+    arc_center: list[float] | None
+    arc_radius: float | None
+    arc_plane: str | None
+    arc_fidelity: str | None
+    feed_mmpm: float | None
+    tool_id_raw: str | None
+    wcs: str | None
+    provenance: str
+    # Deviation info (populated when diff available)
+    position_deviation_mm: float | None = None
+    within_tolerance: bool | None = None
+    feed_mismatch: bool = False
+    tool_mismatch: bool = False
+    wcs_mismatch: bool = False
+    motion_type_mismatch: bool = False
+    arc_mismatch: bool = False
+
+
+class WcsChangeOut(BaseModel):
+    sequence: int
+    nc_line: int
+    from_wcs: str | None
+    to_wcs: str
+
+
+class NcDiffSummaryOut(BaseModel):
+    cam_segment_count: int
+    nc_segment_count: int
+    compared_count: int
+    matched_count: int
+    max_position_deviation_mm: float
+    mean_position_deviation_mm: float
+    rms_position_deviation_mm: float
+    position_mismatch_count: int
+    feed_mismatch_count: int
+    tool_mismatch_count: int
+    wcs_mismatch_count: int
+    motion_type_mismatch_count: int
+    arc_mismatch_count: int
+    position_tolerance_mm: float
+    status: str
+    limitations: list[str]
+    # Safety — always False
+    is_dispatchable: bool = False
+    cam_nc_diff_equals_machine_verification: bool = False
+
+
+class NcReconstructResponse(BaseModel):
+    """Response: reconstructed NC path + optional CAM/NC diff.
+
+    Safety:
+        IS_DISPATCHABLE=ALWAYS_FALSE
+        NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+        NC_FILE_EXECUTED=NO
+        NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO
+    """
+    nc_segments: list[NcSegmentOut]
+    diff: NcDiffSummaryOut | None
+    wcs_changes: list[WcsChangeOut]
+    wcs_change_count: int
+    parser_status: str
+    nc_text_line_count: int
+    total_segment_count: int
+    arc_segment_count: int
+    limitations: list[str]
+    # Safety — immutable (HARD RULE 3: none of these may ever be True)
+    is_dispatchable: bool = False
+    nc_file_executed: bool = False
+    nc_reconstructed_geometry_from_parsed_nc_only: bool = True
+    nc_verification_can_approve_production: bool = False
+    nc_verification_can_release_production: bool = False
+    nc_program_can_dispatch_cnc: bool = False
+    real_machine_write_found: bool = False
+
+
+@router.post("/reconstruct-and-diff", response_model=NcReconstructResponse)
+def nc_reconstruct_and_diff(req: NcReconstructRequest) -> NcReconstructResponse:
+    """Parse NC text into 3D reconstructed path with optional CAM/NC diff.
+
+    Runs modal-state NC parser → 3D reconstruction → CAM/NC alignment diff.
+    Returns per-segment geometry, deviation metrics, and WCS change list.
+
+    Safety invariants (always enforced — never overridable):
+        IS_DISPATCHABLE=ALWAYS_FALSE
+        NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+        NC_FILE_EXECUTED=NO
+        NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO
+        REAL_MACHINE_WRITE_FOUND=NO
+    """
+    if len(req.nc_text) > _MAX_NC_TEXT_CHARS:
+        raise HTTPException(status_code=422, detail="nc_text exceeds maximum size")
+
+    # Step 1: parse NC text with modal-state parser
+    parse_result = parse_nc_to_motions(
+        req.nc_text,
+        initial_x=req.initial_x,
+        initial_y=req.initial_y,
+        initial_z=req.initial_z,
+    )
+
+    nc_text_line_count = len(req.nc_text.splitlines())
+    limitations: list[str] = list(parse_result.limitations)
+
+    if parse_result.status == ParsedNCParserStatus.INVALID_PROGRAM:
+        return NcReconstructResponse(
+            nc_segments=[],
+            diff=None,
+            wcs_changes=[],
+            wcs_change_count=0,
+            parser_status=parse_result.status.value,
+            nc_text_line_count=nc_text_line_count,
+            total_segment_count=0,
+            arc_segment_count=0,
+            limitations=limitations,
+        )
+
+    nc_motions = parse_result.motions
+
+    # Step 2: reconstruct 3D path
+    nc_path = reconstruct_nc_path(nc_motions)
+
+    # Step 3: optional CAM/NC diff
+    diff_summary: NcDiffSummaryOut | None = None
+    deviation_index: dict[int, object] = {}
+
+    if req.cam_segments:
+        # Build minimal NCBlock list from supplied CAM segments.
+        # compute_cam_nc_diff reads block.elements dicts directly —
+        # one motion element per block is the simplest valid structure.
+        ir_blocks: list[NCBlock] = []
+        for seg in req.cam_segments:
+            elem = {"kind": "motion", "data": {
+                "motion_type": seg.motion_type,
+                "x": seg.x, "y": seg.y, "z": seg.z,
+                "feed_rate": seg.feed_rate,
+                "tool_number": seg.tool_number,
+                "wcs_ref": seg.wcs_ref,
+                "i": seg.i, "j": seg.j, "k": seg.k,
+            }}
+            ir_blocks.append(NCBlock(elements=[elem]))
+
+        diff = compute_cam_nc_diff(ir_blocks, nc_motions, nc_path.segments)
+        limitations = list(set(limitations + diff.limitations))
+
+        # Build deviation lookup by nc_index (0-based)
+        for dev in diff.deviations:
+            deviation_index[dev.nc_index] = dev
+
+        diff_summary = NcDiffSummaryOut(
+            cam_segment_count=diff.cam_segment_count,
+            nc_segment_count=diff.nc_segment_count,
+            compared_count=diff.compared_count,
+            matched_count=diff.matched_count,
+            max_position_deviation_mm=diff.max_position_deviation_mm,
+            mean_position_deviation_mm=diff.mean_position_deviation_mm,
+            rms_position_deviation_mm=diff.rms_position_deviation_mm,
+            position_mismatch_count=diff.position_mismatch_count,
+            feed_mismatch_count=diff.feed_mismatch_count,
+            tool_mismatch_count=diff.tool_mismatch_count,
+            wcs_mismatch_count=diff.wcs_mismatch_count,
+            motion_type_mismatch_count=diff.motion_type_mismatch_count,
+            arc_mismatch_count=diff.arc_mismatch_count,
+            position_tolerance_mm=diff.position_tolerance_mm,
+            status=diff.status,
+            limitations=diff.limitations,
+        )
+
+    # Step 4: build NC segment output with deviation info
+    nc_segs_out: list[NcSegmentOut] = []
+    for seg in nc_path.segments:
+        dev = deviation_index.get(seg.sequence - 1)  # 0-based nc_index
+        nc_segs_out.append(NcSegmentOut(
+            sequence=seg.sequence,
+            nc_line=seg.nc_line,
+            source_text=seg.source_text,
+            motion_code=seg.motion_code,
+            is_rapid=seg.is_rapid,
+            is_arc=seg.is_arc,
+            start=list(seg.start),
+            end=list(seg.end),
+            arc_center=list(seg.arc_center) if seg.arc_center else None,
+            arc_radius=seg.arc_radius,
+            arc_plane=seg.arc_plane,
+            arc_fidelity=seg.arc_fidelity,
+            feed_mmpm=seg.feed_mmpm,
+            tool_id_raw=seg.tool_id_raw,
+            wcs=seg.wcs,
+            provenance=seg.provenance,
+            position_deviation_mm=dev.position_deviation_mm if dev else None,
+            within_tolerance=dev.within_tolerance if dev else None,
+            feed_mismatch=dev.feed_mismatch if dev else False,
+            tool_mismatch=dev.tool_mismatch if dev else False,
+            wcs_mismatch=dev.wcs_mismatch if dev else False,
+            motion_type_mismatch=dev.motion_type_mismatch if dev else False,
+            arc_mismatch=dev.arc_mismatch if dev else False,
+        ))
+
+    # Step 5: WCS change tracking — detect transitions in wcs field
+    wcs_changes: list[WcsChangeOut] = []
+    prev_wcs: str | None = None
+    for seg in nc_path.segments:
+        if seg.wcs is not None and seg.wcs != prev_wcs:
+            wcs_changes.append(WcsChangeOut(
+                sequence=seg.sequence,
+                nc_line=seg.nc_line,
+                from_wcs=prev_wcs,
+                to_wcs=seg.wcs,
+            ))
+            prev_wcs = seg.wcs
+
+    return NcReconstructResponse(
+        nc_segments=nc_segs_out,
+        diff=diff_summary,
+        wcs_changes=wcs_changes,
+        wcs_change_count=len(wcs_changes),
+        parser_status=parse_result.status.value,
+        nc_text_line_count=nc_text_line_count,
+        total_segment_count=len(nc_path.segments),
+        arc_segment_count=sum(1 for s in nc_path.segments if s.is_arc),
+        limitations=limitations,
     )

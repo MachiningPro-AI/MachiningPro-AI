@@ -22,19 +22,22 @@ import { SAFETY, ANIM_SPEEDS } from './WorkspaceTypes'
 import type {
   ConnectedWorkflow, OperationSummary,
   SimulationState, AnimSpeed,
+  NcOverlayState, NcOverlayModeUI,
 } from './WorkspaceTypes'
+import WorkspaceNcVerificationPanel from './WorkspaceNcVerificationPanel'
 
 // ---------------------------------------------------------------------------
 // Tab definitions
 // ---------------------------------------------------------------------------
 
-type CamTab = 'operations' | 'toolpaths' | 'simulation' | 'verification'
+type CamTab = 'operations' | 'toolpaths' | 'simulation' | 'verification' | 'nc-verification'
 
 const TABS: Array<{ id: CamTab; labelKey: string }> = [
-  { id: 'operations',   labelKey: 'ws_camOperations' },
-  { id: 'toolpaths',    labelKey: 'ws_camToolpaths' },
-  { id: 'simulation',   labelKey: 'ws_camSimulation' },
-  { id: 'verification', labelKey: 'ws_verification' },
+  { id: 'operations',       labelKey: 'ws_camOperations' },
+  { id: 'toolpaths',        labelKey: 'ws_camToolpaths' },
+  { id: 'simulation',       labelKey: 'ws_camSimulation' },
+  { id: 'verification',     labelKey: 'ws_verification' },
+  { id: 'nc-verification',  labelKey: 'ws_ncVerification' },
 ]
 
 // ---------------------------------------------------------------------------
@@ -743,6 +746,13 @@ export interface CamPanelProps {
   panelHeight?:  number
   collapsed?:    boolean
   onCollapse?:   () => void
+  // NC Verification (beta.8 Part 2)
+  ncOverlay?:              NcOverlayState
+  ncOverlayMode?:          NcOverlayModeUI
+  onNcOverlayModeChange?:  (mode: NcOverlayModeUI) => void
+  onNcSelectSequence?:     (seq: number | null) => void
+  onNcRunReconstruct?:     () => void
+  ncTextAvailable?:        boolean
 }
 
 export default function WorkspaceCamPanel({
@@ -756,6 +766,12 @@ export default function WorkspaceCamPanel({
   panelHeight,
   collapsed = false,
   onCollapse,
+  ncOverlay,
+  ncOverlayMode = 'CAM_VS_NC_OVERLAY',
+  onNcOverlayModeChange,
+  onNcSelectSequence,
+  onNcRunReconstruct,
+  ncTextAvailable = false,
 }: CamPanelProps) {
   const { t } = useLocale()
   const [activeTab, setActiveTab] = useState<CamTab>('operations')
@@ -907,6 +923,21 @@ export default function WorkspaceCamPanel({
             />
           )}
           {activeTab === 'verification' && <VerificationTab simState={simState} />}
+          {activeTab === 'nc-verification' && ncOverlay && (
+            <WorkspaceNcVerificationPanel
+              ncOverlay={ncOverlay}
+              overlayMode={ncOverlayMode}
+              onOverlayModeChange={onNcOverlayModeChange ?? (() => undefined)}
+              onSelectSequence={onNcSelectSequence ?? (() => undefined)}
+              onRunReconstruct={onNcRunReconstruct ?? (() => undefined)}
+              ncTextAvailable={ncTextAvailable}
+            />
+          )}
+          {activeTab === 'nc-verification' && !ncOverlay && (
+            <div className="flex items-center justify-center h-full px-4">
+              <span className="text-[10px] text-tp-text-3">{t('ws_ncVerification')} — NC not yet generated</span>
+            </div>
+          )}
         </div>
       )}
     </div>

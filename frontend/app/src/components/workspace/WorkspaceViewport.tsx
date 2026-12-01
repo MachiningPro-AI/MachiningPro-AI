@@ -25,8 +25,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { LoaderCircle, Maximize2, RotateCcw } from 'lucide-react'
 import { useLocale } from '../../i18n'
 import type { PreviewMesh } from '../../services/engineeringImport'
-import type { BackgroundPreset, DisplayMode, ToolPose, StockBbox, ToolpathLineGroup, ViewPreset, WorkspaceFile, SelectionMode, SelectedEntity, HoverTarget } from './WorkspaceTypes'
+import type { BackgroundPreset, DisplayMode, ToolPose, StockBbox, ToolpathLineGroup, ViewPreset, WorkspaceFile, SelectionMode, SelectedEntity, HoverTarget, NcOverlayModeUI } from './WorkspaceTypes'
 import { CLIENT_RENDER_FORMATS, DEFAULT_BG_PRESET, SERVER_RENDER_FORMATS } from './WorkspaceTypes'
+import type { NcSegmentOut } from '../../services/nc_path'
 import { resolveFace, buildFaceHighlightGeometry } from './selectionUtils'
 
 // ---------------------------------------------------------------------------
@@ -171,6 +172,12 @@ export interface ViewportProps {
   onEntityHover?:     (target: HoverTarget | null) => void
   onMeasurePoint?:    (pt: [number,number,number]) => void
   onClearSelection?:  () => void
+  // NC 3D Overlay (beta.8 Part 2)
+  // NC geometry originates from parsed NC only — HARD RULE 2
+  ncOverlaySegments?: NcSegmentOut[]
+  ncOverlayMode?:     NcOverlayModeUI
+  ncSelectedSequence?: number | null
+  showNcOverlay?:     boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +212,10 @@ export default function WorkspaceViewport({
   onEntityHover,
   onMeasurePoint,
   onClearSelection,
+  ncOverlaySegments,
+  ncOverlayMode = 'CAM_VS_NC_OVERLAY',
+  ncSelectedSequence,
+  showNcOverlay = false,
 }: ViewportProps) {
   const { t } = useLocale()
   const containerRef   = useRef<HTMLDivElement>(null)
@@ -216,6 +227,8 @@ export default function WorkspaceViewport({
   const meshGroupRef      = useRef<THREE.Group | null>(null)
   const edgeGroupRef      = useRef<THREE.Group | null>(null)
   const tpGroupRef        = useRef<THREE.Group | null>(null)
+  const ncGroupRef        = useRef<THREE.Group | null>(null)   // NC overlay lines
+  const ncMarkersGroupRef = useRef<THREE.Group | null>(null)   // deviation markers
   const gridRef           = useRef<THREE.GridHelper | null>(null)
   const wcsRef            = useRef<THREE.Group | null>(null)
   const toolMarkerRef     = useRef<THREE.Mesh | null>(null)
@@ -336,6 +349,17 @@ export default function WorkspaceViewport({
     tpGroup.visible = showToolpathRef.current
     scene.add(tpGroup)
     tpGroupRef.current = tpGroup
+
+    // NC overlay group — beta.8 Part 2 (HARD RULE 2: NC geometry from parsed NC only)
+    const ncGroup = new THREE.Group()
+    ncGroup.visible = false
+    scene.add(ncGroup)
+    ncGroupRef.current = ncGroup
+
+    const ncMarkersGroup = new THREE.Group()
+    ncMarkersGroup.visible = false
+    scene.add(ncMarkersGroup)
+    ncMarkersGroupRef.current = ncMarkersGroup
 
     // Mesh group (populated by file/mesh effect)
     const meshGroup = new THREE.Group()
@@ -594,6 +618,7 @@ export default function WorkspaceViewport({
       toolMarkerRef.current = stockBoxRef.current = null
       collisionGroupRef.current = gougeGroupRef.current = null
       selHighlightGroupRef.current = measMarkersGroupRef.current = measLinesGroupRef.current = null
+      ncGroupRef.current = ncMarkersGroupRef.current = null
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])  // scene mounts once
@@ -878,6 +903,132 @@ export default function WorkspaceViewport({
     showToolpathRef.current = showToolpath
     if (tpGroupRef.current) tpGroupRef.current.visible = showToolpath
   }, [showToolpath])
+
+  // ── NC overlay lines (beta.8 Part 2 — Phase I+J) ───────────────────────
+  // HARD RULE 2: NC geometry originates from parsed NC only.
+  // HARD RULE 1: Uses the same Three.js scene, not a duplicate engine.
+
+  useEffect(() => {
+    const group = ncGroupRef.current
+    const markersGroup = ncMarkersGroupRef.current
+    if (!group || !markersGroup) return
+
+    // Clear previous NC lines
+    while (group.children.length > 0) {
+      const child = group.children[0]
+      if (child instanceof THREE.LineSegments) {
+        child.geometry.dispose()
+        ;(child.material as THREE.Material).dispose()
+      }
+      group.remove(child)
+    }
+    // Clear previous deviation markers
+    while (markersGroup.children.length > 0) {
+      const child = markersGroup.children[0]
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose()
+        ;(child.material as THREE.Material).dispose()
+      }
+      markersGroup.remove(child)
+    }
+
+    const segs = ncOverlaySegments
+    if (!segs || segs.length === 0 || !showNcOverlay) {
+      group.visible = false
+      markersGroup.visible = false
+      return
+    }
+
+    // Determine which lines to show based on overlay mode
+    const showNcLines  = ncOverlayMode !== 'CAM_ONLY'
+    const dimCamLines  = ncOverlayMode === 'NC_ONLY' || ncOverlayMode === 'DIFFERENCE_ONLY'
+
+    // Show/dim CAM toolpath group
+    if (tpGroupRef.current) {
+      tpGroupRef.current.visible = !dimCamLines && showToolpathRef.current
+    }
+
+    if (showNcLines) {
+      // Build separate line groups by mismatch type
+      // Colour choices: green=MATCH, red=ANY_MISMATCH, amber=RAPID
+      // (Phase J: use line width/dashes via LineDashedMaterial for differentiation beyond colour)
+      const matchedPts:  number[] = []
+      const mismatchPts: number[] = []
+      const rapidPts:    number[] = []
+
+      for (const seg of segs) {
+        const sx = seg.start[0], sy = seg.start[1], sz = seg.start[2]
+        const ex = seg.end[0],   ey = seg.end[1],   ez = seg.end[2]
+
+        const hasMismatch = seg.feed_mismatch || seg.tool_mismatch ||
+          seg.wcs_mismatch || seg.motion_type_mismatch || seg.arc_mismatch ||
+          seg.within_tolerance === false
+
+        // Skip matched in DIFFERENCE_ONLY mode
+        if (ncOverlayMode === 'DIFFERENCE_ONLY' && !hasMismatch) continue
+
+        const bucket = seg.is_rapid ? rapidPts : hasMismatch ? mismatchPts : matchedPts
+        bucket.push(sx, sy, sz, ex, ey, ez)
+
+        // Phase J: deviation markers — sphere at endpoint of mismatched segment
+        if (hasMismatch) {
+          const geo = new THREE.SphereGeometry(0.3, 6, 6)
+          const color = seg.within_tolerance === false ? 0xff2222
+            : seg.feed_mismatch ? 0xff8800
+            : seg.wcs_mismatch  ? 0xcc44ff
+            : 0xff4488
+          const mat = new THREE.MeshBasicMaterial({ color })
+          const sphere = new THREE.Mesh(geo, mat)
+          sphere.position.set(ex, ey, ez)
+          sphere.userData = { ncSequence: seg.sequence }
+          markersGroup.add(sphere)
+        }
+      }
+
+      // Phase J: segment selected — add highlight sphere
+      if (ncSelectedSequence !== null && ncSelectedSequence !== undefined) {
+        const selSeg = segs.find(s => s.sequence === ncSelectedSequence)
+        if (selSeg) {
+          const geo = new THREE.SphereGeometry(0.5, 8, 8)
+          const mat = new THREE.MeshBasicMaterial({ color: 0xffffff })
+          const sphere = new THREE.Mesh(geo, mat)
+          sphere.position.set(selSeg.end[0], selSeg.end[1], selSeg.end[2])
+          markersGroup.add(sphere)
+        }
+      }
+
+      const addLineGroup = (pts: number[], color: number, dashed: boolean) => {
+        if (pts.length < 6) return
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+        const mat = dashed
+          ? new THREE.LineDashedMaterial({ color, dashSize: 2, gapSize: 1, linewidth: 1 })
+          : new THREE.LineBasicMaterial({ color })
+        const lines = new THREE.LineSegments(geo, mat)
+        if (dashed) lines.computeLineDistances()
+        group.add(lines)
+      }
+
+      addLineGroup(matchedPts,  0x00e676, false)  // green — matched
+      addLineGroup(mismatchPts, 0xff1744, true)   // red dashed — mismatch (Phase J: not color-only)
+      addLineGroup(rapidPts,    0xffb300, false)  // amber — rapid
+    }
+
+    group.visible = showNcLines
+    markersGroup.visible = showNcLines
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ncOverlaySegments, ncOverlayMode, ncSelectedSequence, showNcOverlay])
+
+  // ── NC overlay visibility sync when showNcOverlay changes independently ──
+
+  useEffect(() => {
+    if (!showNcOverlay) {
+      if (ncGroupRef.current) ncGroupRef.current.visible = false
+      if (ncMarkersGroupRef.current) ncMarkersGroupRef.current.visible = false
+      // Restore CAM toolpath if it was hidden by DIFFERENCE_ONLY
+      if (tpGroupRef.current) tpGroupRef.current.visible = showToolpathRef.current
+    }
+  }, [showNcOverlay])
 
   // ── Tool pose (animation marker) ────────────────────────────────────────
 

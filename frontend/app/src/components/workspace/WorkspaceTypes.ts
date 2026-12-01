@@ -15,6 +15,10 @@
  */
 
 import type { PreviewMesh } from '../../services/engineeringImport'
+import type { NcReconstructResponse, NcSegmentOut } from '../../services/nc_path'
+
+// Re-export so consumers can import NC overlay types from one place
+export type { NcSegmentOut, NcReconstructResponse }
 
 // ---------------------------------------------------------------------------
 // Selection
@@ -584,4 +588,66 @@ export function loadWorkspaceLayout(): WorkspaceLayout {
   } catch {
     return { ...DEFAULT_LAYOUT }  // MUST 8: safe recovery from corrupt/incompatible storage
   }
+}
+
+// ---------------------------------------------------------------------------
+// NC 3D Overlay state  (beta.8 Part 2)
+//
+// Safety:
+//   NC_OVERLAY_IS_DISPATCHABLE=ALWAYS_FALSE
+//   NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+//   NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO
+// ---------------------------------------------------------------------------
+
+export type NcOverlayModeUI = 'CAM_ONLY' | 'NC_ONLY' | 'CAM_VS_NC_OVERLAY' | 'DIFFERENCE_ONLY'
+
+export type NcPlaybackSourceUI = 'CAM' | 'NC_RECONSTRUCTED'
+
+export interface NcOverlayState {
+  /** Loaded NC reconstruction result from API, or null if not run. */
+  data: NcReconstructResponse | null
+  /** Currently active visualization mode. */
+  mode: NcOverlayModeUI
+  /** Selected NC segment (1-based sequence), or null. */
+  selectedSequence: number | null
+  /** Highlighted NC line in text panel, or null. */
+  highlightedNcLine: number | null
+  /** True while API call is in progress. */
+  loading: boolean
+  /** Error message, or null. */
+  error: string | null
+  /** Playback source: CAM path or NC reconstructed path. */
+  playbackSource: NcPlaybackSourceUI
+  /** NC text to reconstruct (snapshot from workspace NC generation). */
+  ncText: string | null
+}
+
+export const DEFAULT_NC_OVERLAY_STATE: NcOverlayState = {
+  data: null,
+  mode: 'CAM_VS_NC_OVERLAY',
+  selectedSequence: null,
+  highlightedNcLine: null,
+  loading: false,
+  error: null,
+  playbackSource: 'CAM',
+  ncText: null,
+}
+
+/** Safety: tool animation fidelity for NC overlay — always SIMPLIFIED in beta.8 */
+export const NC_TOOL_ANIMATION_FIDELITY = 'SIMPLIFIED' as const
+
+/** Build Three.js flat points array from NC segments for one line group. */
+export function ncSegmentsToLinePoints(
+  segments: NcSegmentOut[],
+  filter?: (s: NcSegmentOut) => boolean,
+): number[] {
+  const pts: number[] = []
+  for (const seg of segments) {
+    if (filter && !filter(seg)) continue
+    pts.push(
+      seg.start[0], seg.start[1], seg.start[2],
+      seg.end[0],   seg.end[1],   seg.end[2],
+    )
+  }
+  return pts
 }
