@@ -1,75 +1,72 @@
 # MachiningPro AI v1.0.0-beta.7 — Full Automatic Analysis & NC Verification Public Beta
 
-MachiningPro AI v1.0.0-beta.7 introduces a major workflow milestone: **Full Automatic Analysis** and **NC engineering-preview verification**.
+MachiningPro AI v1.0.0-beta.7 introduces a major workflow milestone: **Full Automatic Analysis** together with **NC engineering-preview generation and verification**.
 
-The platform can now orchestrate supported machining analyses from CAD input through manufacturing planning, CAM, simulation, verification, NC generation, and engineering review in a unified workflow.
+This release expands MachiningPro AI from a collection of engineering modules into a more integrated manufacturing workflow capable of coordinating CAD analysis, machining planning, CAM generation, simulation, verification, NC preview generation, and engineering reporting.
 
 ## Full Automatic Analysis
 
-The new Full Automatic Analysis workflow coordinates the existing MachiningPro AI engineering engines in a single process.
+For supported CAD data, MachiningPro AI can now coordinate a unified workflow covering:
 
-Typical workflow:
-
-**CAD Part  
+**CAD Import  
 → Geometry Validation  
 → Feature Recognition  
 → Material / Stock Resolution  
 → Machine Selection  
-→ Tool Selection  
+→ Cutting Tool Selection  
 → Holder / Tool Assembly  
 → Cutting Parameters  
 → Operation Planning  
 → Toolpath Generation  
 → Stock Removal  
 → Collision Verification  
-→ Gouge Verification  
+→ Gouge / Overcut Verification  
 → Remaining Material Analysis  
 → Machine Envelope  
-→ Kinematics  
+→ Kinematic Verification  
 → Cycle Time  
-→ Cost Analysis  
+→ Manufacturing Cost  
 → NC Engineering Preview  
 → NC Verification  
 → Engineering Report  
 → Engineer Review**
 
-Each stage retains its own engineering status, warnings, blockers, provenance, and fidelity.
+Each stage preserves its own engineering status, warnings, blockers, fidelity, and provenance.
 
-Missing engineering data is not converted into a fabricated PASS.
+Missing engineering information is not silently converted into a successful result.
 
 ## Automatic Manufacturing Planning
 
-For supported workflows, MachiningPro AI can automatically assist with:
+The Full Automatic Analysis workflow can assist with:
 
-- Machine selection
-- Cutting-tool selection
-- Holder / tool assembly integration
+- Automatic machine selection
+- Automatic cutting-tool selection
+- Holder and tool-assembly integration
 - Cutting-parameter calculation
-- Operation sequencing
+- CAM operation planning
 - Toolpath generation
 - Stock-removal simulation
-- Collision analysis
-- Gouge / overcut analysis
+- Collision verification
+- Gouge / overcut verification
 - Remaining-material analysis
-- Machine-envelope verification
-- Axis-limit verification
+- Machine-envelope and axis-limit verification
 - Kinematic analysis
 - Cycle-time estimation
-- Manufacturing cost estimation
+- Manufacturing cost analysis
 
-Automatic selections remain engineering recommendations and require review where appropriate.
+Automatic engineering selections remain subject to qualified engineering review.
 
 ## NC Engineering Preview
 
-beta.7 introduces NC program generation from validated CAM toolpaths.
+beta.7 introduces generation of NC output from validated CAM toolpaths.
 
-NC output is explicitly classified as:
+Generated NC is explicitly classified as:
 
 `ENGINEERING_PREVIEW`
 
-Generated NC is **not production-released** and is not automatically sent to a CNC machine.
+It is not a production-released CNC program.
 
-The NC architecture preserves metadata including:
+NC metadata preserves relevant engineering context such as:
 
 - Part
 - Project
@@ -78,29 +75,30 @@ The NC architecture preserves metadata including:
 - Controller dialect
 - Tool list
 - WCS
-- Toolpath reference
+- Source toolpath
 - Software version
 
 ## Post-Processor Architecture
 
-MachiningPro AI now includes a structured post-processor architecture for supported engineering-preview controller styles.
+MachiningPro AI now includes a structured post-processor architecture for supported engineering-preview workflows.
 
-Current post processors are intended for:
+The current post-processor profiles are intended for:
 
-- Development
 - Engineering analysis
+- Development
 - NC preview
-- Roundtrip verification
+- Offline verification
+- Roundtrip comparison
 
-They are **not certified for real production machines/controllers**.
+The current post processors are **not certified against real production CNC machines or controllers**.
 
 Software validation must not be interpreted as machine certification.
 
-## G-Code Parsing & NC Roundtrip Verification
+## G-Code Parsing and Roundtrip Verification
 
-beta.7 can parse supported generated NC back into canonical motion for offline comparison.
+Generated NC can be parsed back into a canonical motion representation.
 
-Verification chain:
+Verification workflow:
 
 **CAM Toolpath  
 → Post Processor  
@@ -109,7 +107,7 @@ Verification chain:
 → Reconstructed Motion  
 → Comparison**
 
-The workflow can evaluate:
+The system can evaluate supported characteristics including:
 
 - Position consistency
 - Feed consistency
@@ -118,65 +116,58 @@ The workflow can evaluate:
 - Motion sequence consistency
 - Machine-limit violations
 
-This helps verify that the post-processed NC representation remains consistent with the original CAM toolpath.
+This enables an additional verification layer between CAM planning and NC engineering preview.
 
-## Machine-Limit NC Verification
+## Machine-Limit Verification
 
-NC reconstructed motion can be checked against supported machine limits.
+Reconstructed NC motion can be checked against supported machine limits.
 
-The system can identify conditions such as:
+The verification architecture can identify conditions such as:
 
 - Linear-axis overtravel
-- Rotary-axis limit violation where supported
+- Rotary-axis limit violations where supported
 - Invalid or unsupported motion
 - Missing engineering data
 
 Machine-limit violations are not silently clamped or converted into PASS.
 
-## Fail-Closed Engineering Semantics
+## Fail-Closed Engineering Logic
 
-beta.7 continues MachiningPro AI's fail-closed engineering philosophy.
+MachiningPro AI continues to use fail-closed engineering semantics.
 
 Examples:
 
-No fixture geometry:
+- Missing fixture geometry → `NOT_PERFORMED`
+- Missing material information → `INSUFFICIENT_DATA`
+- Missing valid post processor → `NOT_PERFORMED` or `NOT_VERIFIABLE`
+- Unsupported verification → explicit limitation status
 
-`FIXTURE_COLLISION = NOT_PERFORMED`
+Missing data is not fabricated to complete the automatic workflow.
 
-No material information:
-
-`MATERIAL_STATUS = INSUFFICIENT_DATA`
-
-No valid post processor:
-
-`NC_GENERATION = NOT_PERFORMED / NOT_VERIFIABLE`
-
-Missing information does not automatically become a successful engineering result.
-
-## Reporting
+## Engineering Reporting
 
 Full Automatic Analysis results are integrated into the engineering reporting workflow.
 
-Reports may include:
+Reports can include:
 
 - Input data
-- Analysis stage results
+- Analysis-stage results
 - Resolved engineering inputs
 - Missing inputs
 - Machine selection
-- Cutting tools
+- Tool selection
 - Holder / tool assembly
 - Cutting parameters
 - CAM operations
 - Toolpath
 - Simulation
-- Collision results
+- Collision verification
 - Gouge analysis
-- Remaining material
+- Remaining-material analysis
 - Machine limits
 - Kinematics
 - Cycle time
-- Cost
+- Manufacturing cost
 - Post processor
 - NC engineering preview
 - NC roundtrip verification
@@ -185,7 +176,7 @@ Reports may include:
 - Provenance
 - Engineer review status
 
-Supported report/export formats include:
+Supported export formats include:
 
 - PDF
 - DOCX
@@ -196,66 +187,61 @@ Supported report/export formats include:
 
 ## Persistence
 
-Supported Full Automatic Analysis engineering state can be retained across backend restart, including relevant:
+Supported Full Automatic Analysis state can be retained across backend restart, including relevant:
 
 - Analysis state
 - Stage results
-- Machine/tool selections
+- Engineering selections
 - NC metadata
 - NC verification results
-- Engineering report snapshot
+- Report snapshot
 
 Reloading an analysis does not automatically promote engineering approval or production status.
 
 ## Current NC Visualization
 
-NC visualization in beta.7 is currently **text-based / partial**.
+NC visualization in beta.7 remains **partial / text-based**.
 
 A full 3D overlay between:
 
-- CAM toolpath
-- NC reconstructed toolpath
+**CAM Toolpath ↔ NC Reconstructed Toolpath**
 
-is not yet implemented.
-
-This remains a known limitation.
+is not yet implemented and remains part of the development roadmap.
 
 ## Axis Scope
 
-The current Public Beta primarily supports the verified 3-axis / 4-axis workflow scope.
+The current Public Beta primarily focuses on verified **3-axis and 4-axis workflows**.
 
 Full production-grade 5-axis NC verification is not yet available.
 
-Existing 5-axis limitations remain applicable.
-
 ## Engineering Safety
 
-MachiningPro AI v1.0.0-beta.7 is an engineering assistance and Public Beta platform.
+MachiningPro AI v1.0.0-beta.7 remains an engineering assistance and Public Beta platform.
 
-It does **not**:
+The software does **not**:
 
 - Automatically approve production
 - Automatically release production
 - Automatically dispatch CNC programs
-- Automatically write to real CNC machines
-- Treat NC preview as a production-certified program
+- Write directly to real CNC machines
+- Treat NC preview as a production-certified CNC program
 - Treat software-tested post processors as machine-certified
 - Convert missing engineering information into PASS
 
-All machining plans, toolpaths, NC previews, simulations, verification results, and reports require qualified engineering review before manufacturing use.
+All machining plans, cutting parameters, toolpaths, simulations, NC previews, verification results, and reports require qualified engineering review before manufacturing use.
 
 ## Known Limitations
 
-Current known limitations include:
+Current limitations include:
 
 - Post-processor profiles are not certified against real production machines/controllers
-- NC visualization is currently text-based; 3D CAM-vs-NC overlay is not yet implemented
+- NC visualization is currently text-based; 3D CAM-vs-NC overlay is not yet available
 - Full 5-axis NC verification is not available
-- Some cutting-parameter coverage remains dependent on available catalog/reference data
+- Some cutting-parameter coverage depends on available reference/catalog data
 - Some tool and holder geometry remains partial or parametric
 - Machine digital-twin fidelity may remain partial for some machines
 - Fixture verification requires supplied fixture geometry
-- Proprietary CAD interoperability may require additional dependencies or conversion
+- Some proprietary CAD formats may require additional interoperability support
 
 ## Release Readiness
 
@@ -270,13 +256,14 @@ Current known limitations include:
 Feedback is particularly welcome for:
 
 - Full Automatic Analysis
-- Automatic machine/tool selection
-- Auto CAM workflow
+- Automatic machine and tool selection
+- Auto CAM
 - Post-processor architecture
+- NC engineering preview
 - G-code parsing
 - NC roundtrip verification
-- NC visualization
 - Machine-limit verification
+- NC visualization
 - Manufacturing cost analysis
 - Engineering reporting
 - Production-readiness requirements
