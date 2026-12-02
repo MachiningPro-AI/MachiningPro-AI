@@ -580,7 +580,7 @@ export default function CadCamWorkspacePage() {
   // IS_DISPATCHABLE=ALWAYS_FALSE
   const [ncOverlay,     setNcOverlay]     = useState<NcOverlayState>(DEFAULT_NC_OVERLAY_STATE)
   const [ncOverlayMode, setNcOverlayMode] = useState<NcOverlayModeUI>('CAM_VS_NC_OVERLAY')
-  const [generatedNcText, _setGeneratedNcText] = useState<string | null>(null)
+  const [generatedNcText, setGeneratedNcText] = useState<string | null>(null)
 
   // ── Viewport visibility toggles ────────────────────────────────────────────
   const [showTool,      setShowTool]      = useState(true)
@@ -974,6 +974,39 @@ export default function CadCamWorkspacePage() {
   const handleNcSelectSequence = useCallback((seq: number | null) => {
     setNcOverlay(prev => ({ ...prev, selectedSequence: seq }))
   }, [])
+
+  // ── Full Auto NC text pre-loading (beta.8 Part 3 Phase B) ─────────────────
+  // When navigated from Full Auto Analysis with nc_from_full_auto=1, load NC
+  // text from sessionStorage and pre-populate ncOverlay.ncText so the
+  // "Run NC Reconstruction" button is immediately enabled.
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('nc_from_full_auto') !== '1') return
+      const ncText = sessionStorage.getItem('fa_nc_text')
+      if (ncText && ncText.trim()) {
+        setGeneratedNcText(ncText)
+      }
+    } catch { /* sessionStorage unavailable */ }
+  }, [])  // mount only
+
+  // ── NC Playback from reconstructed path (beta.8 Part 3 Phase H) ───────────
+  // When playbackSource switches to NC_RECONSTRUCTED and overlay data is
+  // available, replace animFrames with NC segment endpoints.
+  // NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+  // IS_DISPATCHABLE=ALWAYS_FALSE
+
+  useEffect(() => {
+    if (ncOverlay.playbackSource !== 'NC_RECONSTRUCTED') return
+    const segs = ncOverlay.data?.nc_segments
+    if (!segs || segs.length === 0) return
+    // Build animation frames from NC segment endpoints
+    const frames: Array<[number, number, number]> = segs.map(s => [s.end[0], s.end[1], s.end[2]] as [number, number, number])
+    setAnimFrames(frames)
+    setAnimFrame(0)
+    setAnimPlaying(false)
+  }, [ncOverlay.playbackSource, ncOverlay.data])
 
   // ── Animation controls ─────────────────────────────────────────────────────
 

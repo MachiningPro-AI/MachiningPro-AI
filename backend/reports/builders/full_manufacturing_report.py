@@ -4,13 +4,17 @@ REPORT_GENERATION_ENGINEERING_STATE_CHANGED=NO — the source plan is never
 modified. All data is read-only snapshot extraction.
 
 MUST 7: Full Manufacturing Report with 28 sections.
+Phase O (beta.8): NC Verification section added (section_id="nc_verification").
 """
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from backend.manufacturing_plan.models import ManufacturingPlan
+
+if TYPE_CHECKING:
+    from backend.full_analysis.models import FullAnalysisResult
 from backend.reports.models import (
     REPORT_AUTO_APPROVED,
     REPORT_GENERATION_ENGINEERING_STATE_CHANGED,
@@ -117,6 +121,33 @@ _LABELS_EN: dict[str, str] = {
     "col_machine_id": "Machine ID",
     "col_machine_label": "Machine",
     "col_machine_type": "Machine Type",
+    # NC Verification section (Phase O, beta.8)
+    "s_nc_verification": "29. NC Verification (beta.8)",
+    "nc_post_processor": "Post Processor Profile",
+    "nc_controller": "Controller Dialect",
+    "nc_post_validation": "Post Validation Status",
+    "nc_reconstruction": "NC Reconstruction Status",
+    "nc_overall": "NC Overall Status",
+    "nc_cam_segments": "CAM Segments",
+    "nc_nc_segments": "NC Segments",
+    "nc_matched_segments": "Matched Segments",
+    "nc_max_dev": "Max Position Deviation (mm)",
+    "nc_mean_dev": "Mean Position Deviation (mm)",
+    "nc_rms_dev": "RMS Position Deviation (mm)",
+    "nc_feed_mismatches": "Feed Mismatches",
+    "nc_tool_mismatches": "Tool Mismatches",
+    "nc_wcs_mismatches": "WCS Mismatches",
+    "nc_arc_mismatches": "Arc Mismatches",
+    "nc_modal_state": "Modal State",
+    "nc_units": "Units Declared",
+    "nc_machine_limits": "Machine Limit Status",
+    "nc_rapid_safety": "Rapid Safety Status",
+    "nc_rapid_count": "Rapid Moves",
+    "nc_machine_violations": "Machine Limit Violations",
+    "nc_is_dispatchable": "NC IS_DISPATCHABLE",
+    "nc_can_approve": "NC Verification Can Approve Production",
+    "nc_can_release": "NC Verification Can Release Production",
+    "nc_program_dispatch": "NC Program Can Dispatch CNC",
 }
 
 _LABELS_TR: dict[str, str] = {
@@ -196,6 +227,33 @@ _LABELS_TR: dict[str, str] = {
     "col_machine_id": "Tezgah Kimligi",
     "col_machine_label": "Tezgah",
     "col_machine_type": "Tezgah Turu",
+    # NC Dogrulama bolumu (Phase O, beta.8)
+    "s_nc_verification": "29. NC Dogrulamasi (beta.8)",
+    "nc_post_processor": "Post-Processor Profili",
+    "nc_controller": "Kontrolcu Diyalekti",
+    "nc_post_validation": "Post Dogrulama Durumu",
+    "nc_reconstruction": "NC Yeniden Olusturma Durumu",
+    "nc_overall": "NC Genel Durum",
+    "nc_cam_segments": "CAM Segmentleri",
+    "nc_nc_segments": "NC Segmentleri",
+    "nc_matched_segments": "Eslesen Segmentler",
+    "nc_max_dev": "Maks Konum Sapmasi (mm)",
+    "nc_mean_dev": "Ort Konum Sapmasi (mm)",
+    "nc_rms_dev": "RMS Konum Sapmasi (mm)",
+    "nc_feed_mismatches": "Ilerleme Uyusmazligi",
+    "nc_tool_mismatches": "Takim Uyusmazligi",
+    "nc_wcs_mismatches": "WCS Uyusmazligi",
+    "nc_arc_mismatches": "Yay Uyusmazligi",
+    "nc_modal_state": "Modal Durum",
+    "nc_units": "Bildirilen Birim",
+    "nc_machine_limits": "Tezgah Limit Durumu",
+    "nc_rapid_safety": "Hizli Hareket Guvenlik Durumu",
+    "nc_rapid_count": "Hizli Hareketler",
+    "nc_machine_violations": "Tezgah Limit Ihlalleri",
+    "nc_is_dispatchable": "NC GONDERILEBILIR",
+    "nc_can_approve": "NC Dogrulama Uretim Onaylayabilir",
+    "nc_can_release": "NC Dogrulama Uretim Cikarabilir",
+    "nc_program_dispatch": "NC Programi CNC Gonderebilir",
 }
 
 
@@ -658,6 +716,77 @@ def _s_deferred(section_id: str, title: str, reason: str) -> ReportSection:
 
 
 # ---------------------------------------------------------------------------
+# NC Verification section (Phase O, beta.8)
+# ---------------------------------------------------------------------------
+
+def _s_nc_verification(
+    nc_result: "FullAnalysisResult | None",
+    L: ReportLanguage,
+) -> ReportSection:
+    """Section 29: NC Verification snapshot from FullAnalysisResult.
+
+    IS_DISPATCHABLE=ALWAYS_NO.
+    NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO.
+    NC_VERIFICATION_CAN_RELEASE_PRODUCTION=NO.
+    NC_PROGRAM_CAN_DISPATCH_CNC=NO.
+    """
+    def _fmt_opt(v: float | None) -> str:
+        if v is None:
+            return "NOT_PROVIDED"
+        return f"{v:.4f}"
+
+    if nc_result is None:
+        items = [("NC Verification Data", "NOT_PROVIDED — FullAnalysisResult not passed to report builder")]
+    else:
+        violation_count = len(nc_result.nc_machine_limit_violations) if nc_result.nc_machine_limit_violations else 0
+        items = [
+            (_lbl("nc_post_processor", L), _safe(getattr(nc_result, "post_profile_id", None))),
+            (_lbl("nc_controller", L), _safe(getattr(nc_result, "post_controller_dialect", None))),
+            (_lbl("nc_post_validation", L), _safe(getattr(nc_result, "roundtrip_parser_status", None))),
+            (_lbl("nc_reconstruction", L), _safe(nc_result.nc_reconstruction_status)),
+            (_lbl("nc_overall", L), _safe(nc_result.nc_overall_status)),
+            (_lbl("nc_cam_segments", L), str(nc_result.nc_cam_segment_count)),
+            (_lbl("nc_nc_segments", L), str(nc_result.nc_segment_count)),
+            (_lbl("nc_matched_segments", L), str(nc_result.nc_matched_segment_count)),
+            (_lbl("nc_max_dev", L), _fmt_opt(nc_result.nc_max_position_deviation_mm)),
+            (_lbl("nc_mean_dev", L), _fmt_opt(nc_result.nc_mean_position_deviation_mm)),
+            (_lbl("nc_rms_dev", L), _fmt_opt(nc_result.nc_rms_position_deviation_mm)),
+            (_lbl("nc_feed_mismatches", L), str(nc_result.nc_feed_mismatch_count)),
+            (_lbl("nc_tool_mismatches", L), str(nc_result.nc_tool_mismatch_count)),
+            (_lbl("nc_wcs_mismatches", L), str(nc_result.nc_wcs_mismatch_count)),
+            (_lbl("nc_arc_mismatches", L), str(nc_result.nc_arc_mismatch_count)),
+            (_lbl("nc_modal_state", L), _safe(nc_result.nc_modal_status)),
+            (_lbl("nc_units", L), _safe(nc_result.nc_unit_status)),
+            (_lbl("nc_machine_limits", L), _safe(nc_result.nc_machine_limit_status)),
+            (_lbl("nc_rapid_safety", L), _safe(nc_result.nc_rapid_safety_status)),
+            (_lbl("nc_rapid_count", L), str(nc_result.nc_rapid_count)),
+            (_lbl("nc_machine_violations", L), str(violation_count)),
+            # Safety invariants — always NO
+            (_lbl("nc_is_dispatchable", L), "NO"),
+            (_lbl("nc_can_approve", L), "NO"),
+            (_lbl("nc_can_release", L), "NO"),
+            (_lbl("nc_program_dispatch", L), "NO"),
+        ]
+    return ReportSection(
+        section_id="nc_verification",
+        title=_lbl("s_nc_verification", L),
+        content=[
+            ReportWarningBox(
+                text=(
+                    "NC VERIFICATION: IS_DISPATCHABLE=NO. "
+                    "NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO. "
+                    "NC_VERIFICATION_CAN_RELEASE_PRODUCTION=NO. "
+                    "NC_PROGRAM_CAN_DISPATCH_CNC=NO. "
+                    "ENGINEERING_PREVIEW_ONLY."
+                ),
+                level="SAFETY",
+            ),
+            ReportKeyValue(items=items),
+        ],
+    )
+
+
+# ---------------------------------------------------------------------------
 # Readiness calculation
 # ---------------------------------------------------------------------------
 
@@ -683,10 +812,12 @@ def build_full_manufacturing_report(
     units: ReportUnits = ReportUnits.METRIC,
     report_id: str | None = None,
     section_ids: list[str] | None = None,
+    nc_result: "FullAnalysisResult | None" = None,
 ) -> ReportDocument:
-    """Build a 28-section ReportDocument from a ManufacturingPlan.
+    """Build a 29-section ReportDocument from a ManufacturingPlan.
 
-    The source plan is NEVER modified.
+    Pass nc_result (a FullAnalysisResult) to populate Section 29 NC Verification.
+    The source plan and nc_result are NEVER modified.
     REPORT_GENERATION_ENGINEERING_STATE_CHANGED=False always.
 
     section_ids: if provided, only sections with matching section_id are included
@@ -777,6 +908,7 @@ def build_full_manufacturing_report(
         _s_readiness(plan, L, readiness),
         _s_next_actions(plan, L),
         _s_control_plan(plan, L),
+        _s_nc_verification(nc_result, L),
     ]
 
     # Filter to non-None; apply section_ids if requested

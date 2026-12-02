@@ -38,6 +38,31 @@ interface FullAnalysisResult {
   roundtrip_motion_type_mismatch_count: number
   roundtrip_arc_mismatch_count: number
   roundtrip_parser_status: string
+  // NC Reconstruction (beta.8 Part 3)
+  nc_reconstruction_status: string
+  nc_overlay_status: string
+  nc_position_status: string
+  nc_feed_status: string
+  nc_tool_status: string
+  nc_wcs_status: string
+  nc_modal_status: string
+  nc_unit_status: string
+  nc_arc_status: string
+  nc_machine_limit_status: string
+  nc_rapid_safety_status: string
+  nc_overall_status: string
+  nc_segment_count: number
+  nc_cam_segment_count: number
+  nc_matched_segment_count: number
+  nc_max_position_deviation_mm: number | null
+  nc_mean_position_deviation_mm: number | null
+  nc_rms_position_deviation_mm: number | null
+  nc_feed_mismatch_count: number
+  nc_tool_mismatch_count: number
+  nc_wcs_mismatch_count: number
+  nc_arc_mismatch_count: number
+  nc_rapid_count: number
+  nc_machine_limit_violations: unknown[]
   blockers: string[]
   warnings: string[]
   stages: StageResult[]
@@ -106,6 +131,17 @@ function StatusBadge({ status }: { status: StageStatusValue }) {
 // ============================================================================
 // Main page
 // ============================================================================
+
+function NcStatusBadge({ status }: { status: string }) {
+  const cls =
+    status === 'PASS' ? 'text-green-700 font-semibold' :
+    status === 'FAIL' ? 'text-red-700 font-semibold' :
+    status === 'PARTIAL' ? 'text-orange-700' :
+    status === 'NOT_PERFORMED' || status === 'NOT_VERIFIABLE' ? 'text-gray-400' :
+    status.includes('ERROR') ? 'text-red-600 font-semibold' :
+    'text-gray-600'
+  return <span className={`font-mono text-xs ${cls}`}>{status}</span>
+}
 
 export default function FullAutoAnalysisPage() {
   const [fileRef, setFileRef] = useState('')
@@ -188,7 +224,7 @@ export default function FullAutoAnalysisPage() {
           TAM OTOMATİK ANALİZ / FULL AUTOMATIC ANALYSIS
         </h1>
         <p className="text-sm text-gray-500 mt-1">
-          25-stage one-command manufacturing analysis — beta.7
+          25-stage one-command manufacturing analysis — beta.8
         </p>
       </div>
 
@@ -392,12 +428,26 @@ export default function FullAutoAnalysisPage() {
                 <h3 className="text-sm font-semibold">
                   NC Program Preview — ENGINEERING_PREVIEW ({result.nc_program_line_count} lines)
                 </h3>
-                <button
-                  className="px-3 py-1 bg-gray-800 text-white rounded text-xs font-semibold hover:bg-gray-700"
-                  onClick={handleNcDownload}
-                >
-                  NC İndir (Mühendislik Önizlemesi) / Download NC (Engineering Preview)
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    className="px-3 py-1 bg-blue-700 text-white rounded text-xs font-semibold hover:bg-blue-800"
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('fa_nc_text', result.nc_program_text ?? '')
+                        sessionStorage.setItem('fa_nc_request_id', result.request_id)
+                      } catch { /* storage unavailable */ }
+                      window.location.href = '/workspace-cam?nc_from_full_auto=1'
+                    }}
+                  >
+                    NC Doğrulamaya Aç / Open in NC Verification
+                  </button>
+                  <button
+                    className="px-3 py-1 bg-gray-800 text-white rounded text-xs font-semibold hover:bg-gray-700"
+                    onClick={handleNcDownload}
+                  >
+                    NC İndir / Download NC
+                  </button>
+                </div>
               </div>
               <div className="bg-yellow-50 border border-yellow-200 rounded p-2 text-xs text-yellow-800 mb-2">
                 NC_PROGRAM_CAN_DISPATCH_CNC=NO · ENGINEERING_PREVIEW only · Engineer review required
@@ -406,6 +456,81 @@ export default function FullAutoAnalysisPage() {
                 {result.nc_program_text.split('\n').slice(0, 20).join('\n')}
                 {result.nc_program_text.split('\n').length > 20 && '\n( ... )'}
               </pre>
+            </div>
+          )}
+
+          {/* NC Verification status (beta.8 Part 3) */}
+          {result.nc_overall_status && result.nc_overall_status !== 'NOT_PERFORMED' && (
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <h3 className="text-sm font-semibold mb-3">
+                NC Verification — beta.8
+                <span className="ml-2 text-xs font-normal text-gray-400">
+                  NC_VERIFICATION_CAN_APPROVE_PRODUCTION=NO
+                </span>
+              </h3>
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-3">
+                {([
+                  ['Overall', result.nc_overall_status],
+                  ['Reconstruction', result.nc_reconstruction_status],
+                  ['Overlay', result.nc_overlay_status],
+                  ['Position', result.nc_position_status],
+                  ['Feed', result.nc_feed_status],
+                  ['Tool', result.nc_tool_status],
+                  ['WCS', result.nc_wcs_status],
+                  ['Arc', result.nc_arc_status],
+                  ['Modal', result.nc_modal_status],
+                  ['Units', result.nc_unit_status],
+                  ['Machine Limits', result.nc_machine_limit_status],
+                  ['Rapid Safety', result.nc_rapid_safety_status],
+                ] as [string, string][]).map(([label, val]) => (
+                  <div key={label} className="flex justify-between border-b border-gray-100 py-0.5">
+                    <span className="text-gray-500">{label}</span>
+                    <NcStatusBadge status={val ?? 'NOT_PERFORMED'} />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-4">
+                <div className="flex justify-between">
+                  <span className="text-gray-500">NC Segments</span>
+                  <span className="font-mono">{result.nc_segment_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">CAM Segments</span>
+                  <span className="font-mono">{result.nc_cam_segment_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Matched</span>
+                  <span className="font-mono">{result.nc_matched_segment_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Rapid Moves</span>
+                  <span className="font-mono">{result.nc_rapid_count}</span>
+                </div>
+                {result.nc_max_position_deviation_mm !== null && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Max Deviation</span>
+                    <span className="font-mono">{result.nc_max_position_deviation_mm?.toFixed(4)} mm</span>
+                  </div>
+                )}
+                {result.nc_feed_mismatch_count > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Feed Mismatches</span>
+                    <span className="font-mono text-orange-700">{result.nc_feed_mismatch_count}</span>
+                  </div>
+                )}
+                {result.nc_tool_mismatch_count > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Tool Mismatches</span>
+                    <span className="font-mono text-orange-700">{result.nc_tool_mismatch_count}</span>
+                  </div>
+                )}
+                {(result.nc_machine_limit_violations?.length ?? 0) > 0 && (
+                  <div className="flex justify-between col-span-2">
+                    <span className="text-gray-500">Limit Violations</span>
+                    <span className="font-mono text-red-700">{result.nc_machine_limit_violations.length}</span>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

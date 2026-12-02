@@ -108,6 +108,34 @@ class FullAnalysisResult:
     roundtrip_motion_type_mismatch_count: int = 0
     roundtrip_arc_mismatch_count: int = 0
     roundtrip_parser_status: str = "NOT_PERFORMED"
+    # NC Reconstruction (beta.8 Part 3) — set by orchestrator after S24
+    nc_reconstruction_status: str = "NOT_PERFORMED"
+    nc_overlay_status: str = "NOT_PERFORMED"
+    nc_position_status: str = "NOT_PERFORMED"
+    nc_feed_status: str = "NOT_PERFORMED"
+    nc_tool_status: str = "NOT_PERFORMED"
+    nc_wcs_status: str = "NOT_PERFORMED"
+    nc_modal_status: str = "NOT_PERFORMED"
+    nc_unit_status: str = "NOT_PERFORMED"
+    nc_arc_status: str = "NOT_PERFORMED"
+    nc_machine_limit_status: str = "NOT_PERFORMED"
+    nc_rapid_safety_status: str = "NOT_PERFORMED"
+    nc_overall_status: str = "NOT_PERFORMED"
+    nc_segment_count: int = 0
+    nc_cam_segment_count: int = 0
+    nc_matched_segment_count: int = 0
+    nc_max_position_deviation_mm: float | None = None
+    nc_mean_position_deviation_mm: float | None = None
+    nc_rms_position_deviation_mm: float | None = None
+    nc_feed_mismatch_count: int = 0
+    nc_tool_mismatch_count: int = 0
+    nc_wcs_mismatch_count: int = 0
+    nc_arc_mismatch_count: int = 0
+    nc_rapid_count: int = 0
+    nc_machine_limit_violations: list[dict] = field(default_factory=list)
+    # NC overlay segments for 3D visualization (serialized for frontend)
+    nc_overlay_segments: list[dict] = field(default_factory=list)
+    nc_cam_overlay_segments: list[dict] = field(default_factory=list)
     blockers: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     # Safety invariants — hardcoded, never overridable

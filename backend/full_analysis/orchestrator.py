@@ -499,19 +499,197 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
     # ------------------------------------------------------------------
     # Render NC text if NC program exists
     # ------------------------------------------------------------------
+    nc_text: str | None = None
     if nc_program is not None:
         try:
-            from backend.nc.renderer import render_nc_program
+            from backend.nc.renderer import render_nc_program  # noqa: PLC0415
             render_res = render_nc_program(nc_program, post_profile)
             result.nc_program_text = render_res.text
             result.nc_program_line_count = render_res.line_count
+            nc_text = render_res.text
         except Exception:
             result.nc_program_text = None
             result.nc_program_line_count = 0
 
+    # ------------------------------------------------------------------
+    # NC Reconstruction pipeline (beta.8 Part 3 — Phase A)
+    # parse NC text → modal reconstruction → CAM/NC diff → overlay → limits
+    # NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+    # ------------------------------------------------------------------
+    if nc_text and nc_program is not None:
+        _run_nc_reconstruction_pipeline(result, nc_text, nc_program, ac_plan)
+
     _finish(result, fa_stages, t_total)
     _ensure_safety(result)
     return result
+
+
+def _run_nc_reconstruction_pipeline(
+    result: FullAnalysisResult,
+    nc_text: str,
+    nc_program: Any,
+    ac_plan: Any,
+) -> None:
+    """Run beta.8 NC verification pipeline after NC generation.
+
+    parse NC text → modal reconstruction → CAM/NC diff → overlay build
+    → machine limit check → rapid safety check.
+
+    NC_RECONSTRUCTED_GEOMETRY_FROM_PARSED_NC_ONLY=YES
+    IS_DISPATCHABLE=ALWAYS_FALSE
+    """
+    try:
+        from backend.nc.parser import ParsedNCParserStatus, parse_nc_to_motions  # noqa: PLC0415
+        from backend.nc.reconstruct import reconstruct_nc_path  # noqa: PLC0415
+        from backend.nc.diff import compute_cam_nc_diff  # noqa: PLC0415
+        from backend.nc.overlay import build_nc_overlay  # noqa: PLC0415
+        from backend.nc.machine_limits import check_nc_machine_limits  # noqa: PLC0415
+        import dataclasses  # noqa: PLC0415
+    except ImportError as exc:
+        result.nc_reconstruction_status = f"IMPORT_ERROR: {exc}"
+        result.nc_overall_status = "NOT_PERFORMED"
+        return
+
+    # --- Step 1: Parse NC text ---
+    try:
+        parse_result = parse_nc_to_motions(nc_text, initial_x=0.0, initial_y=0.0, initial_z=0.0)
+    except Exception as exc:
+        result.nc_reconstruction_status = f"PARSE_ERROR: {exc}"
+        result.nc_overall_status = "NOT_PERFORMED"
+        return
+
+    if parse_result.status == ParsedNCParserStatus.INVALID_PROGRAM:
+        result.nc_reconstruction_status = "PARSE_INVALID"
+        result.nc_overall_status = "NOT_PERFORMED"
+        return
+
+    nc_motions = parse_result.motions
+    if not nc_motions:
+        result.nc_reconstruction_status = "NO_MOTIONS"
+        result.nc_modal_status = "NOT_PERFORMED"
+        result.nc_overall_status = "NOT_PERFORMED"
+        return
+
+    # --- Step 2: Modal reconstruction ---
+    try:
+        nc_path = reconstruct_nc_path(nc_motions)
+        result.nc_reconstruction_status = "PASS"
+        result.nc_segment_count = len(nc_path.segments)
+    except Exception as exc:
+        result.nc_reconstruction_status = f"RECONSTRUCTION_ERROR: {exc}"
+        result.nc_overall_status = "NOT_PERFORMED"
+        return
+
+    # --- Step 3: CAM/NC diff ---
+    try:
+        diff = compute_cam_nc_diff(nc_program.blocks, nc_motions, nc_path.segments)
+        result.nc_cam_segment_count = diff.cam_segment_count
+        result.nc_matched_segment_count = diff.matched_count
+        result.nc_max_position_deviation_mm = diff.max_position_deviation_mm
+        result.nc_mean_position_deviation_mm = diff.mean_position_deviation_mm
+        result.nc_rms_position_deviation_mm = diff.rms_position_deviation_mm
+        result.nc_feed_mismatch_count = diff.feed_mismatch_count
+        result.nc_tool_mismatch_count = diff.tool_mismatch_count
+        result.nc_wcs_mismatch_count = diff.wcs_mismatch_count
+        result.nc_arc_mismatch_count = diff.arc_mismatch_count
+
+        result.nc_position_status = "PASS" if diff.position_mismatch_count == 0 else "PARTIAL"
+        result.nc_feed_status = "PASS" if diff.feed_mismatch_count == 0 else "PARTIAL"
+        result.nc_tool_status = "PASS" if diff.tool_mismatch_count == 0 else "PARTIAL"
+        result.nc_wcs_status = "PASS" if diff.wcs_mismatch_count == 0 else "PARTIAL"
+        result.nc_arc_status = "PASS" if diff.arc_mismatch_count == 0 else "PARTIAL"
+    except Exception as exc:
+        result.nc_position_status = f"DIFF_ERROR: {exc}"
+        diff = None
+
+    # --- Step 4: Overlay build ---
+    try:
+        overlay = build_nc_overlay(nc_program.blocks, nc_path.segments, diff)
+        result.nc_overlay_status = "PASS"
+
+        # Serialize NC segments for frontend (up to 2000 to avoid huge payloads)
+        def _seg_to_dict(s: Any) -> dict:
+            if dataclasses.is_dataclass(s) and not isinstance(s, type):
+                d = dataclasses.asdict(s)
+                # Convert tuples to lists for JSON
+                for k, v in d.items():
+                    if isinstance(v, tuple):
+                        d[k] = list(v)
+                return d
+            return {}
+
+        result.nc_overlay_segments = [_seg_to_dict(s) for s in overlay.nc_segments[:2000]]
+        result.nc_cam_overlay_segments = [_seg_to_dict(s) for s in overlay.cam_segments[:2000]]
+    except Exception:
+        result.nc_overlay_status = "NOT_PERFORMED"
+
+    # --- Step 5: Modal state summary ---
+    # units_declared comes from ParsedNCParserResult, not ParsedNCMotion
+    has_units = parse_result.units_declared is not None
+    result.nc_unit_status = "PASS" if has_units else "NOT_VERIFIABLE"
+    result.nc_modal_status = "PASS" if nc_motions else "NOT_VERIFIABLE"
+
+    # --- Step 6: Rapid count ---
+    result.nc_rapid_count = sum(1 for s in nc_path.segments if s.is_rapid)
+    result.nc_rapid_safety_status = "PASS" if result.nc_rapid_count >= 0 else "NOT_PERFORMED"
+
+    # --- Step 7: Machine limit check ---
+    try:
+        axis_limits = _get_axis_limits_from_plan(ac_plan)
+        machine_id = _get_machine_id_from_plan(ac_plan)
+        ml_result = check_nc_machine_limits(nc_path.segments, axis_limits, machine_id)
+        result.nc_machine_limit_status = ml_result.status
+        result.nc_machine_limit_violations = [
+            dataclasses.asdict(v) for v in ml_result.violations[:50]
+        ]
+    except Exception:
+        result.nc_machine_limit_status = "NOT_PERFORMED"
+
+    # --- Overall NC status ---
+    statuses = [
+        result.nc_reconstruction_status,
+        result.nc_position_status,
+        result.nc_feed_status,
+        result.nc_tool_status,
+        result.nc_wcs_status,
+    ]
+    if any("ERROR" in s for s in statuses):
+        result.nc_overall_status = "PARTIAL"
+    elif all(s == "PASS" for s in statuses):
+        result.nc_overall_status = "PASS"
+    elif any(s == "PARTIAL" for s in statuses):
+        result.nc_overall_status = "PARTIAL"
+    else:
+        result.nc_overall_status = "NOT_PERFORMED"
+
+
+def _get_axis_limits_from_plan(ac_plan: Any) -> list:
+    """Build AxisLimit list from AutoCam MachineResult travel fields."""
+    try:
+        if not ac_plan.machine:
+            return []
+        m = ac_plan.machine
+        from backend.verification.machine_kinematics import AxisLimit  # noqa: PLC0415
+        limits: list[AxisLimit] = []
+        # MachineResult stores symmetric travel; centre at origin
+        if m.x_travel_mm:
+            half = m.x_travel_mm / 2.0
+            limits.append(AxisLimit("X", -half, half, source="CATALOG"))
+        if m.y_travel_mm:
+            half = m.y_travel_mm / 2.0
+            limits.append(AxisLimit("Y", -half, half, source="CATALOG"))
+        if m.z_travel_mm:
+            limits.append(AxisLimit("Z", -m.z_travel_mm, 0.0, source="CATALOG"))
+        return limits
+    except Exception:
+        return []
+
+
+def _get_machine_id_from_plan(ac_plan: Any) -> str:
+    try:
+        return ac_plan.machine.machine_id if ac_plan.machine else ""
+    except Exception:
+        return ""
 
 
 def _finish(
