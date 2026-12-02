@@ -2271,6 +2271,61 @@ export interface TranslationDictionary {
   ws_opVisible: string
   nav_camWorkspace: string
 
+  // NC Overlay & Verification (beta.8 Part 2)
+  ws_ncVerification: string
+  ws_ncOverlayMode: string
+  ws_ncOverlayModeCAM: string
+  ws_ncOverlayModeNC: string
+  ws_ncOverlayModeBoth: string
+  ws_ncOverlayModeDiff: string
+  ws_ncRunReconstruct: string
+  ws_ncReconstructing: string
+  ws_ncReconstructError: string
+  ws_ncSegments: string
+  ws_ncParserStatus: string
+  ws_ncLimitations: string
+  ws_ncSelectedSegment: string
+  ws_ncLine: string
+  ws_ncSequence: string
+  ws_ncMotionCode: string
+  ws_ncStart: string
+  ws_ncEnd: string
+  ws_ncFeed: string
+  ws_ncTool: string
+  ws_ncWcs: string
+  ws_ncPositionDev: string
+  ws_ncMismatchState: string
+  ws_ncDiffSummary: string
+  ws_ncMaxDev: string
+  ws_ncMeanDev: string
+  ws_ncRmsDev: string
+  ws_ncFeedMismatch: string
+  ws_ncToolMismatch: string
+  ws_ncWcsMismatch: string
+  ws_ncMotionMismatch: string
+  ws_ncArcMismatch: string
+  ws_ncWcsChanges: string
+  ws_ncWcsChangeCount: string
+  ws_ncPlaybackSource: string
+  ws_ncPlaybackSourceCAM: string
+  ws_ncPlaybackSourceNC: string
+  ws_ncToolAnimFidelity: string
+  ws_ncSafetyNote: string
+  ws_ncNotPerformed: string
+  ws_ncDiffNotAvail: string
+  ws_ncStatusGood: string
+  ws_ncStatusMismatch: string
+  ws_ncMismatch_pos: string
+  ws_ncMismatch_feed: string
+  ws_ncMismatch_tool: string
+  ws_ncMismatch_wcs: string
+  ws_ncMismatch_motionType: string
+  ws_ncMismatch_arc: string
+  ws_ncSourceText: string
+  ws_ncArcCenter: string
+  ws_ncArcRadius: string
+  ws_ncArcPlane: string
+
   // Selection & measurement (MUST 40)
   sel_modeBody: string
   sel_modeFace: string

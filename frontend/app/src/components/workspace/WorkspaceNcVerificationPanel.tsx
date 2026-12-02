@@ -13,7 +13,7 @@
  *   NC_FILE_EXECUTED=NO
  */
 
-import { useState, useMemo } from 'react'
+import React, { useState, useMemo } from 'react'
 import { AlertTriangle, Info, CheckCircle2, XCircle, ChevronDown, ChevronRight } from 'lucide-react'
 import { useLocale } from '../../i18n'
 import type { NcOverlayState, NcOverlayModeUI } from './WorkspaceTypes'
@@ -40,7 +40,7 @@ function mismatchColor(hasMismatch: boolean, v: boolean): string {
   return v ? 'text-red-400' : 'text-green-500'
 }
 
-function statusChip(status: string): JSX.Element {
+function statusChip(status: string): React.JSX.Element {
   const colors: Record<string, string> = {
     PASS:    'bg-green-900/40 text-green-400 border-green-700/40',
     FAIL:    'bg-red-900/40 text-red-400 border-red-700/40',

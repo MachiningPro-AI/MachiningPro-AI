@@ -580,7 +580,7 @@ export default function CadCamWorkspacePage() {
   // IS_DISPATCHABLE=ALWAYS_FALSE
   const [ncOverlay,     setNcOverlay]     = useState<NcOverlayState>(DEFAULT_NC_OVERLAY_STATE)
   const [ncOverlayMode, setNcOverlayMode] = useState<NcOverlayModeUI>('CAM_VS_NC_OVERLAY')
-  const [generatedNcText, setGeneratedNcText] = useState<string | null>(null)
+  const [generatedNcText, _setGeneratedNcText] = useState<string | null>(null)
 
   // ── Viewport visibility toggles ────────────────────────────────────────────
   const [showTool,      setShowTool]      = useState(true)
@@ -942,15 +942,18 @@ export default function CadCamWorkspacePage() {
 
     setNcOverlay(prev => ({ ...prev, loading: true, error: null }))
 
-    // Build CAM segments from current toolpath groups for diff
+    // Build CAM segments from current toolpath groups for diff.
+    // Each segment endpoint becomes one CamSegmentIn with x/y/z and motion_type.
     const camSegments: CamSegmentIn[] = workflow?.toolpathGroups.flatMap(g => {
       const pts = g.points
+      const motionType = g.motionType === 'RAPID' ? 'RAPID' : 'FEED_LINEAR'
       const result: CamSegmentIn[] = []
-      for (let i = 0; i + 3 < pts.length; i += 3) {
+      for (let i = 3; i + 2 < pts.length; i += 3) {
         result.push({
-          start: [pts[i]!, pts[i+1]!, pts[i+2]!] as [number,number,number],
-          end:   [pts[i+3]!, pts[i+4]!, pts[i+5]!] as [number,number,number],
-          motion_code: g.motionType === 'RAPID' ? 'G0' : 'G1',
+          motion_type: motionType,
+          x: pts[i]!,
+          y: pts[i + 1]!,
+          z: pts[i + 2]!,
         })
       }
       return result
