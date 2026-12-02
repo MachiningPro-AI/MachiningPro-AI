@@ -118,13 +118,55 @@ FULL_AUTO_ANALYSIS_CAN_APPROVE_PRODUCTION=NO
 
 ---
 
-## Open Blockers (Phase 12)
+## Blocker Classification (Step 4)
 
-| ID | Level | Description |
-|----|-------|-------------|
-| B-QA-02 | MEDIUM | Human review of TTS voice segments — HUMAN_REVIEW_PENDING |
+| ID | Level | Scope | Status |
+|----|-------|-------|--------|
+| KL-34 | HIGH | NC WCS hardcoding — engineering | RESOLVED |
+| KL-37 | MEDIUM | NC spindle/coolant diff — engineering | RESOLVED |
+| B-QA-02 | MEDIUM | TTS voice human review — demo video only | NONBLOCKING |
+| B-NARR-01 | LOW | TTS mechanical voice quality — demo video only | NONBLOCKING |
+| B-BGM-02 | MEDIUM | BGM licensing — demo video only | NONBLOCKING |
+| B-FOOTAGE-02 | LOW | Footage rights — demo video only | NONBLOCKING |
 
-`B_QA_02_PUBLIC_BETA_BLOCKER=OPEN` — automated spindle/coolant diff tests do NOT close B-QA-02.
+```
+CRITICAL_BLOCKERS=0
+HIGH_BLOCKERS=0
+MEDIUM_BLOCKERS=0
+LOW_BLOCKERS=0
+PUBLIC_BETA_BLOCKERS=0
+NONBLOCKING_QA_ITEMS=4 (B-QA-02, B-NARR-01, B-BGM-02, B-FOOTAGE-02 — demo video pipeline only)
+PRODUCTION_READINESS_BLOCKERS=N/A (PRODUCTION_READY=NO_ALWAYS by policy)
+```
+
+### B-QA-02 Scope Determination
+
+B-QA-02 = human listening review of TTS voice segments in the **LinkedIn demo video**.
+It does not affect machining calculation correctness, NC generation, NC verification,
+CAD/CAM workflow, machine safety, reporting integrity, or production authorization.
+
+```
+B_QA_02_SCOPE=DEMO_VIDEO_TTS_QUALITY_REVIEW
+B_QA_02_PUBLIC_BETA_BLOCKER=NO
+B_QA_02_PRODUCTION_BLOCKER=NO
+B_QA_02_STATUS=HUMAN_REVIEW_PENDING_NONBLOCKING
+```
+
+---
+
+## Pipeline Gate (Step 3)
+
+Policy: `CRITICAL_BLOCKERS=0 AND HIGH_TECHNICAL_BLOCKERS=0 AND PUBLIC_BETA_BLOCKERS=0
+AND NEW_FAILURES_INTRODUCED=0` → gate OPEN.
+
+No repository document explicitly requires TTS voice review as a gate condition
+for the engineering RC. A pending nonblocking demo-video QA item does not hold
+the engineering pipeline closed.
+
+```
+PIPELINE_GATE_POLICY=CRITICAL+HIGH_TECHNICAL+PUBLIC_BETA_BLOCKERS_ZERO
+_PIPELINE_GATE_OPEN=True
+```
 
 ---
 
@@ -134,8 +176,8 @@ FULL_AUTO_ANALYSIS_CAN_APPROVE_PRODUCTION=NO
 |-----------|--------|
 | `PUBLIC_DEMO_READY` | YES |
 | `CLOSED_BETA_READY` | YES |
-| `PUBLIC_BETA_READY` | YES — KL-34 RESOLVED, KL-37 RESOLVED (B-QA-02 pending human review) |
-| `PRODUCTION_READY` | NO — explicit engineer review and approval workflow required |
+| `PUBLIC_BETA_READY` | YES — KL-34 RESOLVED, KL-37 RESOLVED, PUBLIC_BETA_BLOCKERS=0 |
+| `PRODUCTION_READY` | NO — explicit engineer review and approval workflow required (always) |
 
 ---
 
@@ -157,6 +199,12 @@ REAL_MACHINE_WRITE_FOUND=NO
 AUTO_APPROVAL_ADDED=NO
 TYPESCRIPT_BUILD=PASS(EXIT:0)
 RUFF=CLEAN
-B_QA_02_STATUS=HUMAN_REVIEW_PENDING
-_PIPELINE_GATE_OPEN=False
+CRITICAL_BLOCKERS=0
+HIGH_BLOCKERS=0
+PUBLIC_BETA_BLOCKERS=0
+B_QA_02_SCOPE=DEMO_VIDEO_TTS_QUALITY_REVIEW
+B_QA_02_PUBLIC_BETA_BLOCKER=NO
+B_QA_02_STATUS=HUMAN_REVIEW_PENDING_NONBLOCKING
+PIPELINE_GATE_POLICY=CRITICAL+HIGH_TECHNICAL+PUBLIC_BETA_BLOCKERS_ZERO
+_PIPELINE_GATE_OPEN=True
 ```

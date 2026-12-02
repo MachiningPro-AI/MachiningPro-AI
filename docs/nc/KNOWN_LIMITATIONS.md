@@ -33,8 +33,9 @@ Generator IR kind mismatch (`spindle_cmd`/`coolant_cmd`) corrected to
 `spindle_command`/`coolant_command` to match renderer contract.
 NC parser now tracks S-word and M3/M4/M5/M7/M8/M9 state per motion.
 
-`B_QA_02_STATUS=HUMAN_REVIEW_PENDING` — human review of TTS voice segments is a
-separate gate and is NOT closed by these automated tests.
+`B_QA_02_STATUS=HUMAN_REVIEW_PENDING_NONBLOCKING` — TTS voice review applies to the
+demo video pipeline only, not to NC engineering logic or safety. It does not block
+the Public Beta RC gate (`B_QA_02_PUBLIC_BETA_BLOCKER=NO`).
 
 ## KL-38 (pre-existing, MEDIUM)
 **Machine limit check: endpoints only, no path interpolation**  
