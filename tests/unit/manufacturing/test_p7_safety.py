@@ -111,7 +111,7 @@ def _make_full_p7_pipeline():
         clearance_z=5.0,
         clearance_source=ClearanceSource.USER_SUPPLIED,
         stock_top_z=0.0, feature_top_z=0.0,
-        wcs_ref="DXF01_WCS",
+        wcs_ref="WCS_PART_ORIGIN",
     )
     candidate = build_offline_nc_candidate(
         sample_id="DXF-01",
@@ -125,7 +125,7 @@ def _make_full_p7_pipeline():
         tool_match_status="COMPATIBLE",
         tool_diameter_mm=5.0,
         clearance_eval=clearance,
-        wcs_ref="DXF01_WCS",
+        wcs_ref="WCS_PART_ORIGIN",
         confirmed_params=confirmed_result.confirmed_params,
     )
     p7_result = generate_nc_from_candidate(candidate, tool_number=1)

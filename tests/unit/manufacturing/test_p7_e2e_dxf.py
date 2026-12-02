@@ -72,7 +72,7 @@ def _dxf01_clearance():
         clearance_source=ClearanceSource.USER_SUPPLIED,
         stock_top_z=_DXF01_FEATURE_Z,
         feature_top_z=_DXF01_FEATURE_Z,
-        wcs_ref="DXF01_WCS",
+        wcs_ref="WCS_PART_ORIGIN",
     )
 
 
@@ -91,7 +91,7 @@ def _dxf01_candidate():
         tool_match_status="COMPATIBLE",
         tool_diameter_mm=_DXF01_TOOL_DIA,
         clearance_eval=_dxf01_clearance(),
-        wcs_ref="DXF01_WCS",
+        wcs_ref="WCS_PART_ORIGIN",
         confirmed_params=_dxf01_confirmed_params(),
     )
 
@@ -141,12 +141,12 @@ class TestP7AE2EDXF01:
         program = result.generation_result.program
         spindle_blocks = [
             b for b in program.blocks
-            if any(e.get("kind") == "spindle_cmd" for e in b.elements)
+            if any(e.get("kind") == "spindle_command" for e in b.elements)
         ]
         assert len(spindle_blocks) > 0
         spindle_data = spindle_blocks[0].elements[0]["data"]
         # RPM from Vc=90, D=5mm: (90000)/(pi*5) ≈ 5729.6
-        assert spindle_data.get("speed_rpm") == pytest.approx(5729.58, rel=0.01)
+        assert spindle_data.get("rpm") == pytest.approx(5729.58, rel=0.01)
 
     def test_nc_program_tool_number_correct(self):
         candidate = _dxf01_candidate()

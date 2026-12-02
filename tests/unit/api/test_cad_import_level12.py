@@ -761,8 +761,8 @@ class TestSafeStartEnd:
             elem
             for b in result.program.blocks
             for elem in b.elements
-            if elem.get("kind") == "spindle_cmd"
-              and elem.get("data", {}).get("speed_rpm") is not None
+            if elem.get("kind") == "spindle_command"
+              and elem.get("data", {}).get("rpm") is not None
         ]
         assert len(spindle_cmds) == 0  # no spindle-on (rpm=None → skipped)
 

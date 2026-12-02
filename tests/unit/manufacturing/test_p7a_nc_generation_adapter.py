@@ -58,7 +58,7 @@ def _make_clearance_eval():
         clearance_source=ClearanceSource.USER_SUPPLIED,
         stock_top_z=0.0,
         feature_top_z=0.0,
-        wcs_ref="DXF01_WCS",
+        wcs_ref="WCS_PART_ORIGIN",
     )
 
 
@@ -79,7 +79,7 @@ def _make_review_ready_candidate() -> OfflineNCCandidate:
         tool_match_status="COMPATIBLE",
         tool_diameter_mm=5.0,
         clearance_eval=clearance,
-        wcs_ref="DXF01_WCS",
+        wcs_ref="WCS_PART_ORIGIN",
         confirmed_params=confirmed,
     )
 
@@ -100,7 +100,7 @@ def _make_unconfirmed_candidate() -> OfflineNCCandidate:
         tool_match_status="COMPATIBLE",
         tool_diameter_mm=5.0,
         clearance_eval=clearance,
-        wcs_ref="DXF01_WCS",
+        wcs_ref="WCS_PART_ORIGIN",
         confirmed_params=None,
     )
 
