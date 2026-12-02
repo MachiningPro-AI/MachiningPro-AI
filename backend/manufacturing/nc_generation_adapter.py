@@ -114,15 +114,13 @@ class P7NCResult:
 
 
 def _map_wcs_ref(wcs_ref: str | None) -> WorkOffsetRef:
-    """Map a named WCS reference to a WorkOffsetRef enum value.
+    """Canonical WCS reference mapping — delegates to backend.nc.wcs.
 
-    When wcs_ref is None → UNKNOWN → NC engine blocks (correct).
-    Any non-None string → WORK_OFFSET_1 (generic default for single-setup parts).
-    Engineers must verify this maps to the correct machine offset.
+    WCS_MAPPING_SOURCE=CANONICAL_ADAPTER
+    UNKNOWN_WCS_DOES_NOT_MAP_TO_WORK_OFFSET_1=YES
     """
-    if wcs_ref is None:
-        return WorkOffsetRef.UNKNOWN
-    return WorkOffsetRef.WORK_OFFSET_1
+    from backend.nc.wcs import map_wcs_ref  # noqa: PLC0415
+    return map_wcs_ref(wcs_ref)
 
 
 def build_nc_generation_input(

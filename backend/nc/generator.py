@@ -30,7 +30,6 @@ from .enums import (
 )
 from .ir import (
     NCBlock,
-    NCCoolantCommand,
     NCCoordinateModeDeclaration,
     NCCutterCompDeclaration,
     NCFeedCommand,
@@ -38,7 +37,6 @@ from .ir import (
     NCPlaneDeclaration,
     NCProgram,
     NCSourceTrace,
-    NCSpindleCommand,
     NCToolChange,
     NCUnitDeclaration,
     NCWorkOffsetDeclaration,
@@ -399,12 +397,11 @@ def _build_safe_start_blocks(inp: NCGenerationInput) -> list[NCBlock]:
         b = NCBlock(block_id=str(uuid.uuid4())[:8])
         b.elements.append(
             {
-                "kind": "spindle_cmd",
-                "data": NCSpindleCommand(
-                    speed_rpm=inp.spindle_speed_rpm,
-                    direction=inp.spindle_direction,
-                    source_operation_id=inp.toolpath_id,
-                ).model_dump(),
+                "kind": "spindle_command",
+                "data": {
+                    "direction": inp.spindle_direction.value,
+                    "rpm": inp.spindle_speed_rpm,
+                },
             }
         )
         blocks.append(b)
@@ -414,8 +411,8 @@ def _build_safe_start_blocks(inp: NCGenerationInput) -> list[NCBlock]:
         b = NCBlock(block_id=str(uuid.uuid4())[:8])
         b.elements.append(
             {
-                "kind": "coolant_cmd",
-                "data": NCCoolantCommand(coolant_mode=inp.coolant_mode).model_dump(),
+                "kind": "coolant_command",
+                "data": {"mode": inp.coolant_mode.value},
             }
         )
         blocks.append(b)
@@ -430,8 +427,8 @@ def _build_safe_end_blocks(inp: NCGenerationInput) -> list[NCBlock]:
     b = NCBlock(block_id=str(uuid.uuid4())[:8])
     b.elements.append(
         {
-            "kind": "spindle_cmd",
-            "data": NCSpindleCommand(speed_rpm=None, direction=NCSpindleDirection.OFF).model_dump(),
+            "kind": "spindle_command",
+            "data": {"direction": NCSpindleDirection.OFF.value, "rpm": None},
         }
     )
     blocks.append(b)
@@ -440,8 +437,8 @@ def _build_safe_end_blocks(inp: NCGenerationInput) -> list[NCBlock]:
     b = NCBlock(block_id=str(uuid.uuid4())[:8])
     b.elements.append(
         {
-            "kind": "coolant_cmd",
-            "data": NCCoolantCommand(coolant_mode=NCCoolantMode.OFF).model_dump(),
+            "kind": "coolant_command",
+            "data": {"mode": NCCoolantMode.OFF.value},
         }
     )
     blocks.append(b)

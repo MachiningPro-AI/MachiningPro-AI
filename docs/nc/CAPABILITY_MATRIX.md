@@ -22,8 +22,8 @@
 | CAM vs NC WCS mismatch | `compute_cam_nc_diff()` | YES |
 | CAM vs NC arc direction mismatch | `compute_cam_nc_diff()` | YES |
 | Machine axis travel limits | `check_nc_machine_limits()` | YES |
-| Spindle speed check | — | NO (KL-37) |
-| Coolant command check | — | NO (KL-37) |
+| CAM vs NC spindle speed/direction | `compute_cam_nc_diff()` | YES (KL-37 RESOLVED) |
+| CAM vs NC coolant mode | `compute_cam_nc_diff()` | YES (KL-37 RESOLVED) |
 | Cutter compensation (G41/G42) | — | NOT_IMPLEMENTED |
 | Sub-program / macro expansion | — | NOT_IMPLEMENTED |
 
@@ -46,5 +46,5 @@
 |-----------|--------|
 | `PUBLIC_DEMO_READY` | YES |
 | `CLOSED_BETA_READY` | YES |
-| `PUBLIC_BETA_READY` | CONDITIONAL (KL-34) |
+| `PUBLIC_BETA_READY` | YES (KL-34 RESOLVED, KL-37 RESOLVED) |
 | `PRODUCTION_READY` | NO |

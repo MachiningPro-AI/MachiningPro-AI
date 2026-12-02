@@ -8,6 +8,8 @@ Computes per-segment deviations with:
   - WCS mismatch (G54/G55 mismatch vs IR work offset ref)
   - Motion type mismatch (RAPID/FEED/ARC vs G0/G1/G2/G3)
   - Arc mismatch (arc center/radius deviation when both are arcs)
+  - Spindle mismatch (speed rpm, direction M3/M4/M5)
+  - Coolant mismatch (mode M7/M8/M9)
 
 Matching strategy: ordered (index-aligned) — the NC is generated from CAM in sequence,
 so position N in CAM corresponds to position N in the parsed NC list.
@@ -76,6 +78,8 @@ class SegmentDeviation:
     wcs_mismatch: bool = False
     motion_type_mismatch: bool = False
     arc_mismatch: bool = False
+    spindle_mismatch: bool = False
+    coolant_mismatch: bool = False
 
     # Values at time of mismatch
     cam_feed_mmpm: float | None = None
@@ -90,6 +94,14 @@ class SegmentDeviation:
     # Arc comparison
     cam_arc_radius: float | None = None
     nc_arc_radius: float | None = None
+
+    # Spindle/coolant at time of mismatch
+    cam_spindle_rpm: float | None = None
+    nc_spindle_rpm: float | None = None
+    cam_spindle_direction: str | None = None
+    nc_spindle_direction: str | None = None
+    cam_coolant_mode: str | None = None
+    nc_coolant_mode: str | None = None
 
     detail: str = ""
 
@@ -125,6 +137,14 @@ class CamNcAlignmentDiff:
     mean_position_deviation_mm: float
     rms_position_deviation_mm: float
 
+    # Spindle/coolant diff (default-valued — optional diff types)
+    spindle_mismatch_count: int = 0
+    spindle_state_mismatch_count: int = 0
+    spindle_direction_mismatch_count: int = 0
+    coolant_mismatch_count: int = 0
+    spindle_diff_status: str = "NOT_VERIFIABLE"
+    coolant_diff_status: str = "NOT_VERIFIABLE"
+
     deviations: list[SegmentDeviation] = dc_field(default_factory=list)
     limitations: list[str] = dc_field(default_factory=list)
 
@@ -140,18 +160,25 @@ class CamNcAlignmentDiff:
 def _extract_cam_motions_with_context(
     ir_blocks: list,
 ) -> list[dict]:
-    """Extract all motion elements from NCProgram IR blocks with active tool/WCS context.
+    """Extract motion elements from NCProgram IR blocks with active tool/WCS/spindle/coolant.
 
-    Processes blocks in order and tracks the most recent tool_change and
-    work_offset_declaration preceding each motion element.
+
+    Processes blocks in order and tracks the most recent tool_change,
+    work_offset_declaration, spindle_command, and coolant_command preceding each
+    motion element.
 
     Returns list of dicts with:
         motion_type, x, y, z, feed_rate, i, j, k, arc_mode, radius,
-        active_tool_number (int|None), active_wcs_ref (str|None)
+        active_tool_number (int|None), active_wcs_ref (str|None),
+        active_spindle_rpm (float|None), active_spindle_direction (str|None),
+        active_coolant_mode (str|None)
     """
     motions: list[dict] = []
     active_tool_number: int | None = None
     active_wcs_ref: str | None = None
+    active_spindle_rpm: float | None = None
+    active_spindle_direction: str | None = None
+    active_coolant_mode: str | None = None
 
     for block in ir_blocks:
         for elem in block.elements:
@@ -168,10 +195,26 @@ def _extract_cam_motions_with_context(
                 if ref:
                     active_wcs_ref = ref
 
+            elif kind == "spindle_command":
+                rpm = data.get("rpm")
+                if rpm is not None:
+                    active_spindle_rpm = float(rpm)
+                direction = data.get("direction")
+                if direction:
+                    active_spindle_direction = str(direction)
+
+            elif kind == "coolant_command":
+                mode = data.get("mode")
+                if mode:
+                    active_coolant_mode = str(mode)
+
             elif kind == "motion":
                 entry = dict(data)
                 entry["active_tool_number"] = active_tool_number
                 entry["active_wcs_ref"] = active_wcs_ref
+                entry["active_spindle_rpm"] = active_spindle_rpm
+                entry["active_spindle_direction"] = active_spindle_direction
+                entry["active_coolant_mode"] = active_coolant_mode
                 motions.append(entry)
 
     return motions
@@ -218,6 +261,8 @@ def compute_cam_nc_diff(
             rms_position_deviation_mm=0.0,
             limitations=["NO_MOTIONS_TO_COMPARE"],
             status="NOT_PERFORMED",
+            spindle_diff_status="NOT_PERFORMED",
+            coolant_diff_status="NOT_PERFORMED",
         )
 
     if cam_count != nc_count:
@@ -240,6 +285,14 @@ def compute_cam_nc_diff(
     wcs_mismatch_total = 0
     motion_type_mismatch_total = 0
     arc_mismatch_total = 0
+    spindle_mismatch_total = 0
+    spindle_state_mismatch_total = 0
+    spindle_direction_mismatch_total = 0
+    coolant_mismatch_total = 0
+    has_cam_spindle = False
+    has_nc_spindle = False
+    has_cam_coolant = False
+    has_nc_coolant = False
     sum_dev = 0.0
     sum_sq_dev = 0.0
     max_dev = 0.0
@@ -334,6 +387,56 @@ def compute_cam_nc_diff(
             arc_mm = True
             arc_mismatch_total += 1
 
+        # --- Spindle mismatch ---
+        cam_spindle_rpm = cam.get("active_spindle_rpm")
+        cam_spindle_dir = cam.get("active_spindle_direction")
+        nc_spindle_rpm = nc.spindle_speed_rpm
+        nc_spindle_dir = nc.spindle_direction
+        spindle_mm = False
+        if cam_spindle_rpm is not None:
+            has_cam_spindle = True
+        if nc_spindle_rpm is not None:
+            has_nc_spindle = True
+        if cam_spindle_rpm is not None and nc_spindle_rpm is not None:
+            if abs(cam_spindle_rpm - nc_spindle_rpm) > 1.0:
+                spindle_mm = True
+                spindle_mismatch_total += 1
+                spindle_state_mismatch_total += 1
+        elif cam_spindle_rpm is not None and nc_spindle_rpm is None:
+            spindle_mm = True
+            spindle_mismatch_total += 1
+            spindle_state_mismatch_total += 1
+        if cam_spindle_dir is not None and nc_spindle_dir is not None:
+            if cam_spindle_dir != nc_spindle_dir:
+                spindle_mm = True
+                spindle_direction_mismatch_total += 1
+                if spindle_mismatch_total == 0 or not (
+                    cam_spindle_rpm is not None and (
+                        (nc_spindle_rpm is None)
+                        or abs(cam_spindle_rpm - nc_spindle_rpm) > 1.0
+                    )
+                ):
+                    spindle_mismatch_total += 1
+        elif cam_spindle_dir is not None and nc_spindle_dir is None:
+            spindle_mm = True
+            spindle_direction_mismatch_total += 1
+
+        # --- Coolant mismatch ---
+        cam_coolant = cam.get("active_coolant_mode")
+        nc_coolant = nc.coolant_mode
+        coolant_mm = False
+        if cam_coolant is not None:
+            has_cam_coolant = True
+        if nc_coolant is not None:
+            has_nc_coolant = True
+        if cam_coolant is not None and nc_coolant is not None:
+            if cam_coolant != nc_coolant:
+                coolant_mm = True
+                coolant_mismatch_total += 1
+        elif cam_coolant is not None and nc_coolant is None:
+            coolant_mm = True
+            coolant_mismatch_total += 1
+
         # Build detail string
         detail = (
             f"cam({cam_x:.4f},{cam_y:.4f},{cam_z:.4f})"
@@ -348,6 +451,13 @@ def compute_cam_nc_diff(
             detail += f" wcs_mismatch(cam={cam_wcs_ref},nc={nc_wcs})"
         if motion_type_mm:
             detail += f" motion_type_mismatch(cam={cam_mt},nc={nc_mc})"
+        if spindle_mm:
+            detail += (
+                f" spindle_mismatch(cam_rpm={cam_spindle_rpm},nc_rpm={nc_spindle_rpm},"
+                f"cam_dir={cam_spindle_dir},nc_dir={nc_spindle_dir})"
+            )
+        if coolant_mm:
+            detail += f" coolant_mismatch(cam={cam_coolant},nc={nc_coolant})"
 
         deviations.append(SegmentDeviation(
             cam_index=idx,
@@ -360,6 +470,8 @@ def compute_cam_nc_diff(
             wcs_mismatch=wcs_mm,
             motion_type_mismatch=motion_type_mm,
             arc_mismatch=arc_mm,
+            spindle_mismatch=spindle_mm,
+            coolant_mismatch=coolant_mm,
             cam_feed_mmpm=float(cam_feed) if cam_feed is not None else None,
             nc_feed_mmpm=nc_feed,
             cam_tool_number=cam_tool,
@@ -370,6 +482,12 @@ def compute_cam_nc_diff(
             nc_motion_code=nc_mc,
             cam_arc_radius=cam_arc_r,
             nc_arc_radius=nc_arc_r,
+            cam_spindle_rpm=cam_spindle_rpm,
+            nc_spindle_rpm=nc_spindle_rpm,
+            cam_spindle_direction=cam_spindle_dir,
+            nc_spindle_direction=nc_spindle_dir,
+            cam_coolant_mode=cam_coolant,
+            nc_coolant_mode=nc_coolant,
             detail=detail,
         ))
 
@@ -395,6 +513,26 @@ def compute_cam_nc_diff(
     else:
         status = "FAIL"
 
+    # Spindle diff status
+    if has_cam_spindle and has_nc_spindle:
+        spindle_diff_status = "PASS" if spindle_mismatch_total == 0 else "PARTIAL"
+    elif has_cam_spindle and not has_nc_spindle:
+        spindle_diff_status = "PARTIAL"
+    elif not has_cam_spindle:
+        spindle_diff_status = "NOT_VERIFIABLE"
+    else:
+        spindle_diff_status = "NOT_VERIFIABLE"
+
+    # Coolant diff status
+    if has_cam_coolant and has_nc_coolant:
+        coolant_diff_status = "PASS" if coolant_mismatch_total == 0 else "PARTIAL"
+    elif has_cam_coolant and not has_nc_coolant:
+        coolant_diff_status = "PARTIAL"
+    elif not has_cam_coolant:
+        coolant_diff_status = "NOT_VERIFIABLE"
+    else:
+        coolant_diff_status = "NOT_VERIFIABLE"
+
     limitations.append(
         "CAM_NC_DIFF_EQUALS_MACHINE_VERIFICATION=NO — diff is offline engineering "
         "comparison only; does not validate real-machine behavior."
@@ -417,6 +555,12 @@ def compute_cam_nc_diff(
         wcs_mismatch_count=wcs_mismatch_total,
         motion_type_mismatch_count=motion_type_mismatch_total,
         arc_mismatch_count=arc_mismatch_total,
+        spindle_mismatch_count=spindle_mismatch_total,
+        spindle_state_mismatch_count=spindle_state_mismatch_total,
+        spindle_direction_mismatch_count=spindle_direction_mismatch_total,
+        coolant_mismatch_count=coolant_mismatch_total,
+        spindle_diff_status=spindle_diff_status,
+        coolant_diff_status=coolant_diff_status,
         max_position_deviation_mm=round(max_dev, 6),
         mean_position_deviation_mm=round(mean_dev, 6),
         rms_position_deviation_mm=round(rms_dev, 6),

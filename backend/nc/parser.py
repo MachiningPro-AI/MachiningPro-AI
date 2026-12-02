@@ -93,6 +93,9 @@ class ParsedNCMotion:
     tool_id_raw: str | None = None      # NC T-word after last M6; NOT catalog-mapped
     wcs: str | None = None              # "G54"|"G55"|"G56"|"G57"|"G58"|"G59" or None
     plane: str = "G17"                  # "G17"|"G18"|"G19"
+    spindle_speed_rpm: float | None = None  # S-word value active at this motion
+    spindle_direction: str | None = None    # "CW"|"CCW"|"OFF" from M3/M4/M5
+    coolant_mode: str | None = None         # "FLOOD"|"MIST"|"OFF" from M7/M8/M9
 
     # Immutable safety flags
     nc_file_executed: bool = False
@@ -132,6 +135,9 @@ class _State:
     feed_mm_min: float | None = None
     tool_id_raw: str | None = None
     wcs: str | None = None          # "G54" | "G55" | "G56" | "G57" | "G58" | "G59"
+    spindle_speed: float | None = None   # S-word value
+    spindle_direction: str | None = None # "CW" | "CCW" | "OFF"
+    coolant_mode: str | None = None      # "FLOOD" | "MIST" | "OFF"
 
 
 def _strip_comments(line: str) -> str:
@@ -233,6 +239,7 @@ def parse_nc_to_motions(
         new_k_raw: float | None = None
         new_r: float | None = None
         new_f: float | None = None
+        new_s: float | None = None
 
         for letter, val in words:
             if letter == "G":
@@ -257,6 +264,8 @@ def parse_nc_to_motions(
                 new_r = val
             elif letter == "F":
                 new_f = val
+            elif letter == "S":
+                new_s = val
 
         # --- Unit declaration (must precede coord conversion) ---
         for gn in g_nums:
@@ -280,6 +289,10 @@ def parse_nc_to_motions(
                 state.feed_mm_min = new_f * _INCH_TO_MM
             else:
                 state.feed_mm_min = new_f
+
+        # --- Spindle speed S-word ---
+        if new_s is not None:
+            state.spindle_speed = new_s
 
         # --- Process G codes ---
         this_motion_code: str | None = None
@@ -338,6 +351,18 @@ def parse_nc_to_motions(
                 if raw_tid != "None":
                     state.tool_id_raw = raw_tid
                 pending_t = None
+            elif mn == 3:
+                state.spindle_direction = "CW"
+            elif mn == 4:
+                state.spindle_direction = "CCW"
+            elif mn == 5:
+                state.spindle_direction = "OFF"
+            elif mn == 7:
+                state.coolant_mode = "MIST"
+            elif mn == 8:
+                state.coolant_mode = "FLOOD"
+            elif mn == 9:
+                state.coolant_mode = "OFF"
             elif mn in (2, 30):
                 this_line_end = True
             elif mn in (98, 99):
@@ -426,6 +451,9 @@ def parse_nc_to_motions(
                         tool_id_raw=state.tool_id_raw,
                         wcs=state.wcs,
                         plane=state.plane,
+                        spindle_speed_rpm=state.spindle_speed,
+                        spindle_direction=state.spindle_direction,
+                        coolant_mode=state.coolant_mode,
                     ))
                     state.x = abs_end_x
                     state.y = abs_end_y
@@ -464,6 +492,9 @@ def parse_nc_to_motions(
                         tool_id_raw=state.tool_id_raw,
                         wcs=state.wcs,
                         plane=state.plane,
+                        spindle_speed_rpm=state.spindle_speed,
+                        spindle_direction=state.spindle_direction,
+                        coolant_mode=state.coolant_mode,
                     ))
                     state.x = abs_end_x
                     state.y = abs_end_y

@@ -86,6 +86,7 @@ class FullAnalysisRequest:
     post_profile_id: str = "GENERIC_ISO_TEST_v1"
     features: list[dict[str, Any]] = field(default_factory=list)
     stock_bbox: dict[str, float] | None = None
+    wcs_ref: str = "WCS_PART_ORIGIN"
     request_id: str = field(default_factory=lambda: str(uuid.uuid4())[:12])
 
 
@@ -131,6 +132,12 @@ class FullAnalysisResult:
     nc_tool_mismatch_count: int = 0
     nc_wcs_mismatch_count: int = 0
     nc_arc_mismatch_count: int = 0
+    nc_spindle_mismatch_count: int = 0
+    nc_spindle_state_mismatch_count: int = 0
+    nc_spindle_direction_mismatch_count: int = 0
+    nc_coolant_mismatch_count: int = 0
+    nc_spindle_diff_status: str = "NOT_PERFORMED"
+    nc_coolant_diff_status: str = "NOT_PERFORMED"
     nc_rapid_count: int = 0
     nc_machine_limit_violations: list[dict] = field(default_factory=list)
     # NC overlay segments for 3D visualization (serialized for frontend)

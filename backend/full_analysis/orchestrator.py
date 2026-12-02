@@ -28,9 +28,9 @@ from backend.nc.enums import (
     NCPlane,
     NCSpindleDirection,
     NCUnitMode,
-    WorkOffsetRef,
 )
 from backend.nc.postprocessor import GENERIC_ISO_TEST, get_profile
+from backend.nc.wcs import map_wcs_ref as _map_wcs_ref
 
 from .models import (
     FullAnalysisRequest,
@@ -246,6 +246,7 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
         stock_bbox=ac_stock,
         material_grade=request.material_id,
         machine_type_preference=request.machine_id,
+        wcs_ref=request.wcs_ref,
     )
 
     try:
@@ -347,7 +348,7 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
                 spindle_speed_rpm=spindle_rpm,
                 spindle_direction=NCSpindleDirection.CW,
                 feed_mmpm=feed_mmpm,
-                work_offset=WorkOffsetRef.WORK_OFFSET_1,
+                work_offset=_map_wcs_ref(request.wcs_ref),
                 unit_mode=NCUnitMode.MM,
                 plane=NCPlane.XY,
                 coordinate_mode=NCCoordinateMode.ABSOLUTE,
@@ -539,12 +540,13 @@ def _run_nc_reconstruction_pipeline(
     IS_DISPATCHABLE=ALWAYS_FALSE
     """
     try:
+        import dataclasses  # noqa: PLC0415
+
+        from backend.nc.diff import compute_cam_nc_diff  # noqa: PLC0415
+        from backend.nc.machine_limits import check_nc_machine_limits  # noqa: PLC0415
+        from backend.nc.overlay import build_nc_overlay  # noqa: PLC0415
         from backend.nc.parser import ParsedNCParserStatus, parse_nc_to_motions  # noqa: PLC0415
         from backend.nc.reconstruct import reconstruct_nc_path  # noqa: PLC0415
-        from backend.nc.diff import compute_cam_nc_diff  # noqa: PLC0415
-        from backend.nc.overlay import build_nc_overlay  # noqa: PLC0415
-        from backend.nc.machine_limits import check_nc_machine_limits  # noqa: PLC0415
-        import dataclasses  # noqa: PLC0415
     except ImportError as exc:
         result.nc_reconstruction_status = f"IMPORT_ERROR: {exc}"
         result.nc_overall_status = "NOT_PERFORMED"
@@ -598,6 +600,12 @@ def _run_nc_reconstruction_pipeline(
         result.nc_tool_status = "PASS" if diff.tool_mismatch_count == 0 else "PARTIAL"
         result.nc_wcs_status = "PASS" if diff.wcs_mismatch_count == 0 else "PARTIAL"
         result.nc_arc_status = "PASS" if diff.arc_mismatch_count == 0 else "PARTIAL"
+        result.nc_spindle_mismatch_count = diff.spindle_mismatch_count
+        result.nc_spindle_state_mismatch_count = diff.spindle_state_mismatch_count
+        result.nc_spindle_direction_mismatch_count = diff.spindle_direction_mismatch_count
+        result.nc_coolant_mismatch_count = diff.coolant_mismatch_count
+        result.nc_spindle_diff_status = diff.spindle_diff_status
+        result.nc_coolant_diff_status = diff.coolant_diff_status
     except Exception as exc:
         result.nc_position_status = f"DIFF_ERROR: {exc}"
         diff = None

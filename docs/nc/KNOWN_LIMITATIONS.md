@@ -3,12 +3,17 @@
 **Date**: 2026-12-02  
 **Version**: 1.0.0-beta.8
 
-## KL-34 (pre-existing, HIGH)
-**Hardcoded WCS (G54) and tool change (M06/M6) in NC generation**  
-Post-processor renderer uses a fixed G54 WCS offset and M06 tool change command.
-Multi-setup parts with different WCS assignments and machines that use T-M6 vs.
-T-M06 will produce incorrect NC. Workaround: use `GENERIC_ISO_TEST_v1` profile
-only for single-setup verification scenarios.
+## KL-34 — RESOLVED (beta.8 Blocker Closure)
+**Hardcoded WCS (G54) mapping — FIXED**  
+Root causes F1 and F2 resolved:
+- F1: `orchestrator.py` now reads `request.wcs_ref` and maps via canonical `map_wcs_ref()`.
+- F2: `_map_wcs_ref()` now delegates to `backend.nc.wcs.map_wcs_ref()` with full
+  G54–G59, WCS_1–6, WORK_OFFSET_1–6 support. Unknown inputs fail-closed to UNKNOWN.
+- BY_DESIGN: Postprocessor profile `work_offset_commands` data is unchanged.
+- BY_DESIGN: M06/M6 tool change patterns in `postprocessor.py` are unchanged.
+
+`KL34_STATIC_AUDIT_PASS=YES`, `UNKNOWN_WCS_DOES_NOT_MAP_TO_WORK_OFFSET_1=YES`,
+`FULL_AUTO_USES_PLAN_WCS=YES`, `WCS_MAPPING_SOURCE=CANONICAL_ADAPTER`
 
 ## KL-35 (pre-existing, HIGH)
 **NC 3D reconstruction based on endpoint interpolation only**  
@@ -17,11 +22,19 @@ The reconstructed NC path will show a chord for each arc, not the true arc
 geometry. Position deviation statistics are therefore unreliable for programs
 with many circular interpolations.
 
-## KL-37 (pre-existing, MEDIUM)
-**Spindle speed and coolant not in CAM–NC diff**  
-`compute_cam_nc_diff()` does not check S-word (spindle speed) or M07/M08/M09
-(coolant) commands. Spindle and coolant mismatches between CAM plan and NC
-program are silently undetected.
+## KL-37 — RESOLVED (beta.8 Blocker Closure)
+**Spindle/coolant diff — FIXED**  
+`compute_cam_nc_diff()` now tracks and compares spindle (speed rpm + direction) and
+coolant mode from CAM IR vs parsed NC text. New fields: `spindle_mismatch_count`,
+`spindle_state_mismatch_count`, `spindle_direction_mismatch_count`,
+`coolant_mismatch_count`, `spindle_diff_status`, `coolant_diff_status`.
+
+Generator IR kind mismatch (`spindle_cmd`/`coolant_cmd`) corrected to
+`spindle_command`/`coolant_command` to match renderer contract.
+NC parser now tracks S-word and M3/M4/M5/M7/M8/M9 state per motion.
+
+`B_QA_02_STATUS=HUMAN_REVIEW_PENDING` — human review of TTS voice segments is a
+separate gate and is NOT closed by these automated tests.
 
 ## KL-38 (pre-existing, MEDIUM)
 **Machine limit check: endpoints only, no path interpolation**  
