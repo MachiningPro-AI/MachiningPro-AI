@@ -1,5 +1,5 @@
 # MachiningPro AI — Capability Matrix
-Version: 1.0.0-beta.9 | Date: 2026-12-07
+Version: 1.0.0-beta.10 | Date: 2026-12-07
 
 | Capability | Status | Notes |
 |------------|--------|-------|
@@ -81,3 +81,14 @@ Version: 1.0.0-beta.9 | Date: 2026-12-07
 | PFMEA | NOT_IMPLEMENTED | Deferred |
 | SPC | NOT_IMPLEMENTED | Deferred |
 | MES/ERP Integration | NOT_IMPLEMENTED | Deferred |
+| Autonomous Engineering Orchestrator | ENGINEERING_PREVIEW | 22-stage pipeline; fail-closed; delegates to canonical FA engines; KL-47/48/49 |
+| Input Completeness Engine | ENGINEERING_PREVIEW | Material never inferred from filename; explicit NOT_PROVIDED when absent |
+| Engineering Question Engine | ENGINEERING_PREVIEW | 6 questions derived from missing dependencies; Q-MAT-01..Q-TOL-01 |
+| Process Strategy Selection | ENGINEERING_PREVIEW | 3-axis/4-axis/3+2/turning/mill-turn/drilling; machine constraint downgrade explicit |
+| Autonomous Machine Selection | ENGINEERING_PREVIEW | 28 catalog entries; axis+envelope filter; explicit confidence |
+| Cutting Parameter Provenance | ENGINEERING_PREVIEW | ISO group × operation; confidence=LOW (reference only); machine limit clamping |
+| Engineering Confidence Model | ENGINEERING_PREVIEW | 9 dimensions; heuristic (not statistical probability); overall=minimum |
+| Engineering Decision Package | ENGINEERING_PREVIEW | Canonical summary; engineer_review_status=PENDING always |
+| Autonomous Cost Analysis | ENGINEERING_PREVIEW | NOT_PERFORMED when commercial_rates absent; never fabricated |
+| Autonomous Workflow Persistence | ENGINEERING_PREVIEW | SQLite; safety invariants re-enforced on load |
+| Autonomous Engineering UI | ENGINEERING_PREVIEW | One-click workflow; stage progress; results tabs; override with audit trail |

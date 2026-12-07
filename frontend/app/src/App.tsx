@@ -26,6 +26,7 @@ import ProcessCapabilityPage from './pages/ProcessCapabilityPage'
 import ProcessRoutesPage from './pages/ProcessRoutesPage'
 import WorkflowPage from './pages/WorkflowPage'
 import ReportsPage from './pages/ReportsPage'
+import AutonomousEngineeringPage from './pages/AutonomousEngineeringPage'
 import FullAutoAnalysisPage from './pages/FullAutoAnalysisPage'
 
 function CapabilityPendingPage({ title }: { title: string }) {
@@ -95,6 +96,7 @@ function ProtectedRoutes() {
         <Route path="app/cad-drawing/cad-features" element={<CadFeaturesPage />} />
         <Route path="app/cad-drawing/cam-workspace" element={<CadCamWorkspacePage />} />
         <Route path="app/cad-drawing/full-auto-analysis" element={<FullAutoAnalysisPage />} />
+        <Route path="app/cad-drawing/autonomous-engineering" element={<AutonomousEngineeringPage />} />
 
         {/* Manufacturing Workflow */}
         <Route path="app/workflow/manufacturing-analysis" element={<WorkflowPage />} />

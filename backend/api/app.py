@@ -56,6 +56,7 @@ from .nc_generation import router as nc_generation_router
 from .nc_path import router as nc_path_router
 from .process_planning import router as process_planning_router
 from .process_routes import router as process_routes_router
+from .autonomous import router as autonomous_router
 from .production_readiness import router as production_readiness_router
 from .reports import router as reports_router
 from .scheduling import router as scheduling_router
@@ -112,7 +113,7 @@ class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
 
-app = FastAPI(title="MachiningPro AI", version="1.0.0-beta.9")
+app = FastAPI(title="MachiningPro AI", version="1.0.0-beta.10")
 
 # Security headers — X-Content-Type-Options, X-Frame-Options, CSP, HSTS(HTTPS only)
 app.add_middleware(SecurityHeadersMiddleware)
@@ -171,6 +172,7 @@ app.include_router(workspace_simulation_router)
 app.include_router(autocam_router)
 app.include_router(full_analysis_router)
 app.include_router(production_readiness_router)
+app.include_router(autonomous_router)
 
 
 # ---------------------------------------------------------------------------

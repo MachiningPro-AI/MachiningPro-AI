@@ -287,3 +287,24 @@ machine catalog entry with a verified index path in the test suite. Currently
 exercised. Impact: 3+2 paths are kinematically checked (axis limits, singularity)
 but re-index motion fidelity is not demonstrated end-to-end.  
 `THREE_PLUS_TWO_VERIFICATION_READY=PARTIAL · RE_INDEX_MOTION_FIDELITY=NOT_DEMONSTRATED`
+
+**KL-47 — CUTTING_PARAMETER_CONFIDENCE=LOW (reference data only)**  
+Cutting parameters in the autonomous orchestrator are sourced from an engineering
+reference library (ISO material group × operation). No validated catalog data is
+integrated. All parameters carry `confidence=LOW` and `source=engineering_library`
+with a `REFERENCE_ONLY` provenance note. Parameters require engineer review before
+manufacturing use.  
+`CUTTING_PARAMETER_CONFIDENCE=LOW · SOURCE=REFERENCE_ONLY`
+
+**KL-48 — COST_ANALYSIS=NOT_PERFORMED without commercial_rates**  
+The autonomous cost engine requires explicit commercial_rates input (machine hourly
+rate, labor rate, material unit cost). When these are not provided by the engineer,
+cost analysis is `NOT_PERFORMED`. Cost values are never fabricated or estimated from
+defaults.  
+`COST_ANALYSIS=NOT_PERFORMED_WITHOUT_RATES`
+
+**KL-49 — REAL_STEP_AUTONOMOUS_TESTS skipped (test assets not in repo)**  
+The 5 real STEP acceptance cases in `test_orchestrator.py` skip when STEP files are
+absent from `test_assets/`. The orchestrator logic is exercised with synthetic
+file refs instead. STEP files are excluded from the repository due to size.  
+`REAL_STEP_AUTONOMOUS_SKIPPED=5`
