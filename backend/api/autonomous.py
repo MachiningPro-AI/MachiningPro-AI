@@ -17,6 +17,7 @@ import dataclasses
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response as _Response
 from pydantic import BaseModel, Field
 
 from backend.autonomous.models import AutonomousWorkflowRequest
@@ -160,3 +161,228 @@ def apply_override(request_id: str, body: OverrideRequest):
         "action_required": "re-run workflow to apply changes",
         "autonomous_workflow_can_approve_production": False,
     }
+
+
+# ---------------------------------------------------------------------------
+# Decision Package + NC Text + Export endpoints (Part 3)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{request_id}/nc-text")
+def get_nc_text(request_id: str):
+    """Return NC program text for a workflow result.
+
+    NC_PROGRAM_CAN_DISPATCH_CNC=NO
+    NC_PRODUCTION_RELEASE=NO
+    NC_ENGINEERING_PREVIEW=YES
+    """
+    result = load_result(request_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Workflow {request_id!r} not found.")
+
+    nc_text = result.get("full_analysis_nc_program_text") or ""
+    nc_lines = result.get("full_analysis_nc_line_count") or 0
+
+    return {
+        "request_id": request_id,
+        "nc_program_text": nc_text,
+        "nc_program_line_count": nc_lines,
+        "nc_program_can_dispatch_cnc": False,
+        "nc_production_release": False,
+        "nc_engineering_preview": True,
+        "nc_hash": result.get("full_analysis_nc_hash") or "",
+    }
+
+
+@router.get("/{request_id}/decision-package")
+def get_decision_package(request_id: str):
+    """Return the structured Engineering Decision Package for a workflow."""
+    result = load_result(request_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Workflow {request_id!r} not found.")
+
+    # Reconstruct minimal result object from stored dict
+    try:
+        stored = dict(result)
+        req_dict = stored.get("request") or {}
+        # Build package from raw dict data directly
+        pkg = {
+            "package_id": stored.get("request_id", request_id),
+            "file_ref": req_dict.get("file_ref", ""),
+            "overall_status": stored.get("overall_status", "NOT_PERFORMED"),
+            "input_completeness": stored.get("input_completeness"),
+            "process_strategy": stored.get("process_strategy"),
+            "machine_selection": stored.get("machine_selection"),
+            "tool_assignments": stored.get("tool_assignments") or [],
+            "cutting_parameters": stored.get("cutting_parameters") or [],
+            "operation_plan": stored.get("operation_plan"),
+            "cycle_time": stored.get("cycle_time"),
+            "cost_analysis": stored.get("cost_analysis"),
+            "confidence": stored.get("confidence"),
+            "engineering_questions": stored.get("engineering_questions") or [],
+            "alternatives": stored.get("alternatives") or [],
+            "stages": stored.get("stages") or [],
+            # NC summary
+            "nc_generation_status": "NOT_PERFORMED",
+            "nc_verification_status": "NOT_PERFORMED",
+            "nc_program_line_count": stored.get("full_analysis_nc_line_count") or 0,
+            "nc_program_can_dispatch_cnc": False,
+            "nc_production_release": False,
+            # Safety
+            "autonomous_workflow_can_approve_production": False,
+            "real_machine_write_enabled": False,
+            "production_ready": False,
+            "engineer_review_status": stored.get("engineer_review_status", "REVIEW_REQUIRED"),
+        }
+        # Populate NC statuses from stages
+        for s in pkg["stages"]:
+            st = s.get("stage", "")
+            sv = s.get("status", "NOT_PERFORMED")
+            if st == "S16_NC_GENERATION":
+                pkg["nc_generation_status"] = sv
+            elif st == "S17_NC_VERIFICATION":
+                pkg["nc_verification_status"] = sv
+        return pkg
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Decision package error: {exc}") from exc
+
+
+@router.post("/{request_id}/review")
+def set_review_status(request_id: str, body: dict):
+    """Record engineer review state.
+
+    Allowed states: REVIEW_REQUIRED | UNDER_REVIEW |
+                    APPROVED_FOR_ENGINEERING_USE | REJECTED | BLOCKED
+
+    Does NOT approve production. Does NOT dispatch NC.
+    """
+    allowed = {
+        "REVIEW_REQUIRED", "UNDER_REVIEW",
+        "APPROVED_FOR_ENGINEERING_USE", "REJECTED", "BLOCKED",
+    }
+    new_status = str(body.get("status", "")).upper()
+    if new_status not in allowed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid review status {new_status!r}. Allowed: {sorted(allowed)}",
+        )
+
+    result = load_result(request_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Workflow {request_id!r} not found.")
+
+    result["engineer_review_status"] = new_status
+    result["engineer_review_note"] = str(body.get("note", ""))[:512]
+    # Safety invariants: reviewing does NOT approve production
+    result["autonomous_workflow_can_approve_production"] = False
+    result["nc_program_can_dispatch_cnc"] = False
+    result["production_ready"] = False
+
+    import json
+    import sqlite3
+    from pathlib import Path
+    db_path = Path("data/autonomous_workflows.db")
+    if db_path.exists():
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "UPDATE autonomous_workflow_results SET result_json = ? WHERE request_id = ?",
+                (json.dumps(result), request_id),
+            )
+
+    return {
+        "request_id": request_id,
+        "engineer_review_status": new_status,
+        "autonomous_workflow_can_approve_production": False,
+        "nc_program_can_dispatch_cnc": False,
+        "production_ready": False,
+    }
+
+
+@router.get("/{request_id}/export/{fmt}")
+def export_decision_package(request_id: str, fmt: str):
+    """Export Engineering Decision Package in the requested format.
+
+    Supported formats: json | pdf | xlsx | zip
+    DOCX: NOT_AVAILABLE (python-docx not installed)
+
+    NC_PROGRAM_CAN_DISPATCH_CNC=NO embedded in every export.
+    PRODUCTION_READY=NO embedded in every export.
+    """
+    _ALLOWED = {"json", "pdf", "xlsx", "zip"}
+    fmt = fmt.lower()
+    if fmt not in _ALLOWED:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Format {fmt!r} not supported. Supported: {sorted(_ALLOWED)}",
+        )
+
+    result = load_result(request_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Workflow {request_id!r} not found.")
+
+    nc_text: str = result.get("full_analysis_nc_program_text") or ""
+
+    from backend.autonomous.decision_package_export import (
+        export_json,
+        export_pdf,
+        export_xlsx,
+        export_zip,
+    )
+
+    try:
+        if fmt == "json":
+            data = export_json(result, nc_text or None)
+            return _Response(
+                content=data,
+                media_type="application/json",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="decision_package_{request_id}.json"'
+                    ),
+                },
+            )
+
+        elif fmt == "pdf":
+            data = export_pdf(result, nc_text or None)
+            return _Response(
+                content=data,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="decision_package_{request_id}.pdf"'
+                    ),
+                },
+            )
+
+        elif fmt == "xlsx":
+            data = export_xlsx(result)
+            return _Response(
+                content=data,
+                media_type=(
+                    "application/"
+                    "vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ),
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="decision_package_{request_id}.xlsx"'
+                    ),
+                },
+            )
+
+        elif fmt == "zip":
+            data = export_zip(result, nc_text or None)
+            return _Response(
+                content=data,
+                media_type="application/zip",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="decision_package_{request_id}.zip"'
+                    ),
+                },
+            )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Export failed for format {fmt!r}: {exc}",
+        ) from exc

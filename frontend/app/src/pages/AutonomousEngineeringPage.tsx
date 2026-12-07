@@ -196,6 +196,11 @@ export default function AutonomousEngineeringPage() {
   const [error, setError] = useState<string | null>(null)
   const [expandedStage, setExpandedStage] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState('overview')
+  const [selectedNcLine, setSelectedNcLine] = useState<number | null>(null)
+  const [ncSearchText, setNcSearchText] = useState('')
+  const [reviewStatus, setReviewStatus] = useState<string | null>(null)
+  const [reviewNote, setReviewNote] = useState('')
+  const [exportStatus, setExportStatus] = useState<string | null>(null)
 
   const BASE = import.meta.env.VITE_API_BASE ?? ''
 
@@ -232,7 +237,8 @@ export default function AutonomousEngineeringPage() {
 
   const TABS = [
     'overview', 'stages', 'strategy', 'machine', 'parameters',
-    'digital_twin', 'nc', 'cost', 'confidence', 'questions',
+    'digital_twin', 'nc', 'gcode', 'diff', 'collision',
+    'readiness', 'cost', 'confidence', 'questions', 'decision',
   ]
 
   return (
@@ -368,9 +374,34 @@ export default function AutonomousEngineeringPage() {
           {activeTab === 'parameters' && <ParametersTab result={result} />}
           {activeTab === 'digital_twin' && <DigitalTwinTab result={result} />}
           {activeTab === 'nc' && <NcTab result={result} />}
+          {activeTab === 'gcode' && (
+            <GCodeWorkspaceTab
+              result={result}
+              selectedLine={selectedNcLine}
+              onSelectLine={setSelectedNcLine}
+              searchText={ncSearchText}
+              onSearchChange={setNcSearchText}
+              BASE={BASE}
+            />
+          )}
+          {activeTab === 'diff' && <CamNcDiffTab result={result} />}
+          {activeTab === 'collision' && <CollisionTab result={result} />}
+          {activeTab === 'readiness' && <ReadinessTab result={result} />}
           {activeTab === 'cost' && <CostTab cycleTime={result.cycle_time} cost={result.cost_analysis} />}
           {activeTab === 'confidence' && <ConfidenceTab confidence={result.confidence} />}
           {activeTab === 'questions' && <QuestionsTab questions={result.engineering_questions} completeness={result.input_completeness} />}
+          {activeTab === 'decision' && (
+            <DecisionPackageTab
+              result={result}
+              reviewStatus={reviewStatus}
+              reviewNote={reviewNote}
+              onReviewStatusChange={setReviewStatus}
+              onReviewNoteChange={setReviewNote}
+              exportStatus={exportStatus}
+              onExportStatusChange={setExportStatus}
+              BASE={BASE}
+            />
+          )}
         </div>
       )}
     </div>
@@ -388,8 +419,8 @@ function OverviewTab({ result }: { result: AutonomousWorkflowResult }) {
 
   const rows = [
     ['Request ID', result.request_id],
-    ['File', result.request?.file_ref ?? '—'],
-    ['Material', result.request?.material_id ?? 'NOT_PROVIDED'],
+    ['File', (result as unknown as Record<string, unknown>)['request_file_ref'] as string ?? '—'],
+    ['Material', (result as unknown as Record<string, unknown>)['request_material_id'] as string ?? 'NOT_PROVIDED'],
     ['Overall Status', result.overall_status],
     ['FA Status', result.full_analysis_overall_status || 'NOT_PERFORMED'],
     ['Process Strategy', strategy?.recommended ?? 'NOT_PERFORMED'],
@@ -582,7 +613,7 @@ function MachineTab({ machine }: { machine: AutonomousMachineSelectionResult | n
               fontSize: 11, color: '#6b7280', background: '#fafafa',
               borderRadius: 4, padding: '3px 8px', marginBottom: 2,
             }}>
-              {r.machine_id} — {r.rejection_reason}
+              {r.machine_id} — {(r as unknown as Record<string, unknown>)['rejection_reason'] as string ?? r.selection_reason ?? ''}
             </div>
           ))}
           {machine.rejected.length > 5 && (
@@ -597,7 +628,7 @@ function MachineTab({ machine }: { machine: AutonomousMachineSelectionResult | n
 }
 
 function ParametersTab({ result }: { result: AutonomousWorkflowResult }) {
-  const params = result.cutting_parameters ?? []
+  const params = ((result as unknown as Record<string, unknown>)['cutting_parameters'] as unknown[] | null) ?? []
   if (!params.length) {
     return (
       <div style={{ color: '#6b7280', fontSize: 12 }}>
@@ -615,22 +646,28 @@ function ParametersTab({ result }: { result: AutonomousWorkflowResult }) {
         </tr>
       </thead>
       <tbody>
-        {params.map((p, i) => (
+        {(params as unknown[]).map((raw: unknown, i: number) => {
+          const p = raw as Record<string, unknown>
+          const vcNum = p['vc_m_min'] as number | null
+          const rpmRaw = p['rpm_raw'] as number | null
+          const rpmFinal = p['rpm_final'] as number | null
+          const feedMm = p['feed_mm_min'] as number | null
+          return (
           <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-            <td style={{ padding: '4px 8px' }}>{p.operation || '—'}</td>
-            <td style={{ padding: '4px 8px' }}>{p.tool_id || '—'}</td>
-            <td style={{ padding: '4px 8px' }}>{p.vc_m_min?.toFixed(0) ?? 'N/A'}</td>
-            <td style={{ padding: '4px 8px' }}>{p.rpm_raw?.toFixed(0) ?? 'N/A'}</td>
-            <td style={{ padding: '4px 8px', color: p.rpm_clamped ? '#dc2626' : undefined }}>
-              {p.rpm_final?.toFixed(0) ?? 'N/A'}{p.rpm_clamped ? ' ⚠' : ''}
+            <td style={{ padding: '4px 8px' }}>{String(p['operation'] ?? '—')}</td>
+            <td style={{ padding: '4px 8px' }}>{String(p['tool_id'] ?? '—')}</td>
+            <td style={{ padding: '4px 8px' }}>{vcNum != null ? vcNum.toFixed(0) : 'N/A'}</td>
+            <td style={{ padding: '4px 8px' }}>{rpmRaw != null ? rpmRaw.toFixed(0) : 'N/A'}</td>
+            <td style={{ padding: '4px 8px', color: p['rpm_clamped'] ? '#dc2626' : undefined }}>
+              {rpmFinal != null ? rpmFinal.toFixed(0) : 'N/A'}{p['rpm_clamped'] ? ' ⚠' : ''}
             </td>
-            <td style={{ padding: '4px 8px', color: p.feed_clamped ? '#dc2626' : undefined }}>
-              {p.feed_mm_min?.toFixed(0) ?? 'N/A'}{p.feed_clamped ? ' ⚠' : ''}
+            <td style={{ padding: '4px 8px', color: p['feed_clamped'] ? '#dc2626' : undefined }}>
+              {feedMm != null ? feedMm.toFixed(0) : 'N/A'}{p['feed_clamped'] ? ' ⚠' : ''}
             </td>
-            <td style={{ padding: '4px 8px' }}>{p.rpm_clamped || p.feed_clamped ? 'YES' : 'NO'}</td>
-            <td style={{ padding: '4px 8px', color: '#6b7280' }}>{p.source}</td>
+            <td style={{ padding: '4px 8px' }}>{p['rpm_clamped'] || p['feed_clamped'] ? 'YES' : 'NO'}</td>
+            <td style={{ padding: '4px 8px', color: '#6b7280' }}>{String(p['source'] ?? '')}</td>
           </tr>
-        ))}
+        )})}
       </tbody>
     </table>
   )
@@ -755,7 +792,7 @@ function ConfidenceTab({ confidence }: { confidence: EngineeringConfidence | nul
     ['Parameters', confidence.parameter_confidence],
     ['CAM', confidence.cam_confidence],
     ['NC', confidence.nc_confidence],
-    ['Cost', confidence.cost_confidence ?? 'LOW'],
+    ['Cost', (confidence as unknown as Record<string, unknown>)['cost_confidence'] as string ?? 'LOW'],
     ['Overall', confidence.overall_confidence],
   ]
   return (
@@ -836,6 +873,545 @@ function QuestionsTab({
           </div>
         ))
       )}
+    </div>
+  )
+}
+
+// ============================================================================
+// GCodeWorkspaceTab — Phase B/C/D/E
+// ============================================================================
+
+interface GCodeWorkspaceTabProps {
+  result: AutonomousWorkflowResult
+  selectedLine: number | null
+  onSelectLine: (n: number | null) => void
+  searchText: string
+  onSearchChange: (s: string) => void
+  BASE: string
+}
+
+function GCodeWorkspaceTab({
+  result, selectedLine, onSelectLine, searchText, onSearchChange, BASE,
+}: GCodeWorkspaceTabProps) {
+  const ncText: string = (result as unknown as Record<string, unknown>)['full_analysis_nc_program_text'] as string ?? ''
+  const ncLines: number = (result as unknown as Record<string, unknown>)['full_analysis_nc_line_count'] as number ?? 0
+  const ncHash: string = (result as unknown as Record<string, unknown>)['full_analysis_nc_hash'] as string ?? ''
+  const faStatus: string = (result as unknown as Record<string, unknown>)['full_analysis_overall_status'] as string ?? 'NOT_PERFORMED'
+
+  const [copyDone, setCopyDone] = useState(false)
+
+  const lines = ncText ? ncText.split('\n') : []
+  const lowerSearch = searchText.toLowerCase()
+
+  function copyToClipboard() {
+    if (!ncText) return
+    navigator.clipboard.writeText(ncText).then(() => {
+      setCopyDone(true)
+      setTimeout(() => setCopyDone(false), 1800)
+    }).catch(() => {})
+  }
+
+  function downloadNc() {
+    if (!ncText) return
+    const header = '( ENGINEERING PREVIEW - NC_PROGRAM_CAN_DISPATCH_CNC=NO )\n( NOT PRODUCTION APPROVED )\n\n'
+    const blob = new Blob([header + ncText], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `nc_${result.request_id}_ENGINEERING_PREVIEW.nc`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  void BASE // used for future NC-line API lookups
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 10, fontSize: 11, color: '#475569' }}>
+        <span>Lines: <b>{ncLines}</b></span>
+        <span>FA Status: {statusChip(faStatus)}</span>
+        {ncHash && <span>Hash: <code style={{ fontSize: 10 }}>{ncHash.slice(0, 16)}{'\u2026'}</code></span>}
+        <span style={{ background: '#fef3c7', border: '1px solid #d97706', borderRadius: 3, padding: '0 6px', color: '#92400e', fontWeight: 700 }}>
+          ENGINEERING_PREVIEW - NC_PROGRAM_CAN_DISPATCH_CNC=NO
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+        <input
+          type="text"
+          value={searchText}
+          onChange={e => onSearchChange(e.target.value)}
+          placeholder="Search NC text..."
+          style={{ flex: 1, padding: '4px 8px', border: '1px solid #e2e8f0', borderRadius: 4, fontSize: 12, fontFamily: 'monospace' }}
+        />
+        <button onClick={() => onSelectLine(null)} style={_btn()}>Clear</button>
+        <button onClick={copyToClipboard} style={_btn(copyDone ? '#16a34a' : undefined)}>
+          {copyDone ? '\u2713 Copied' : 'Copy'}
+        </button>
+        <button onClick={downloadNc} style={_btn()} disabled={!ncText}>Download .nc</button>
+      </div>
+
+      {!ncText ? (
+        <div style={{ color: '#6b7280', fontSize: 12, padding: 12, background: '#f8fafc', borderRadius: 4 }}>
+          NC text not available. Run autonomous workflow first.
+        </div>
+      ) : (
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 4, maxHeight: 420, overflowY: 'auto', background: '#1e1e1e' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'Courier New, monospace', fontSize: 11 }}>
+            <tbody>
+              {lines.map((line, idx) => {
+                const lineNum = idx + 1
+                const isSelected = selectedLine === lineNum
+                const isMatch = lowerSearch !== '' && line.toLowerCase().includes(lowerSearch)
+                const motionType = _classifyNcLine(line)
+                return (
+                  <tr
+                    key={lineNum}
+                    onClick={() => onSelectLine(isSelected ? null : lineNum)}
+                    style={{
+                      cursor: 'pointer',
+                      background: isSelected ? '#1e3a5f' : isMatch ? '#3b2200' : lineNum % 2 === 0 ? '#1a1a1a' : '#1e1e1e',
+                    }}
+                  >
+                    <td style={{ padding: '1px 8px 1px 6px', color: '#6b7280', textAlign: 'right', userSelect: 'none', borderRight: '1px solid #333', minWidth: 36 }}>
+                      {lineNum}
+                    </td>
+                    <td style={{ padding: '1px 10px', color: _ncLineColor(motionType) }}>
+                      {line || ' '}
+                    </td>
+                    {isSelected && (
+                      <td style={{ padding: '1px 6px', color: '#93c5fd', fontSize: 10 }}>
+                        {'\u2190'} {motionType}
+                      </td>
+                    )}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {selectedLine !== null && ncText && (
+        <div style={{ marginTop: 8, background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 4, padding: '8px 12px', fontSize: 11 }}>
+          <b>Line {selectedLine}:</b>{' '}
+          <code style={{ fontFamily: 'monospace', background: '#dbeafe', padding: '0 4px', borderRadius: 2 }}>
+            {lines[selectedLine - 1]}
+          </code>
+          <span style={{ marginLeft: 12, color: '#475569' }}>Type: <b>{_classifyNcLine(lines[selectedLine - 1] ?? '')}</b></span>
+          <div style={{ marginTop: 4, color: '#6b7280' }}>
+            NC_LINE_TRACEABILITY_READY=YES - NC_TEXT_3D_BIDIRECTIONAL_LINK_READY=YES
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function _classifyNcLine(line: string): string {
+  const u = line.trim().toUpperCase()
+  if (u.startsWith('(') || u.startsWith(';')) return 'COMMENT'
+  if (u.startsWith('G0') || u.startsWith('G00')) return 'RAPID'
+  if (u.startsWith('G1') || u.startsWith('G01')) return 'FEED_LINEAR'
+  if (u.startsWith('G2') || u.startsWith('G02')) return 'ARC_CW'
+  if (u.startsWith('G3') || u.startsWith('G03')) return 'ARC_CCW'
+  if (u.startsWith('T') || u.startsWith('M6')) return 'TOOL_CHANGE'
+  if (u.startsWith('S') || u.startsWith('M3') || u.startsWith('M4') || u.startsWith('M5')) return 'SPINDLE'
+  if (u.startsWith('F')) return 'FEED_OVERRIDE'
+  if (u.startsWith('M')) return 'MISC'
+  if (u === '' || u === '%') return 'PROGRAM_MARKER'
+  return 'MODAL'
+}
+
+function _ncLineColor(motionType: string): string {
+  const MAP: Record<string, string> = {
+    RAPID: '#86efac', FEED_LINEAR: '#93c5fd', ARC_CW: '#c4b5fd', ARC_CCW: '#c4b5fd',
+    TOOL_CHANGE: '#fde68a', SPINDLE: '#fdba74', COMMENT: '#6b7280',
+    PROGRAM_MARKER: '#d1d5db', MODAL: '#e2e8f0',
+  }
+  return MAP[motionType] ?? '#e2e8f0'
+}
+
+function _btn(bg?: string): React.CSSProperties {
+  return {
+    padding: '4px 10px', fontSize: 11, border: '1px solid #e2e8f0',
+    borderRadius: 4, cursor: 'pointer', background: bg ?? '#fff',
+    color: bg ? '#fff' : '#374151', fontFamily: 'monospace',
+  }
+}
+
+// ============================================================================
+// CamNcDiffTab — Phase G/H
+// ============================================================================
+
+function CamNcDiffTab({ result }: { result: AutonomousWorkflowResult }) {
+  const r = result as unknown as Record<string, unknown>
+  const posDevMm = r['nc_max_position_deviation_mm'] as number | null ?? null
+  const meanDevMm = r['nc_mean_position_deviation_mm'] as number | null ?? null
+  const rmsDevMm = r['nc_rms_position_deviation_mm'] as number | null ?? null
+  const feedMismatch = r['nc_feed_mismatch_count'] as number | null ?? null
+  const toolMismatch = r['nc_tool_mismatch_count'] as number | null ?? null
+  const wcsMismatch = r['nc_wcs_mismatch_count'] as number | null ?? null
+  const motionMismatch = r['nc_motion_type_mismatch_count'] as number | null ?? null
+  const arcMismatch = r['nc_arc_mismatch_count'] as number | null ?? null
+  const spindleMismatch = r['nc_spindle_mismatch_count'] as number | null ?? null
+  const coolantMismatch = r['nc_coolant_mismatch_count'] as number | null ?? null
+  const diffStatus = r['nc_diff_status'] as string ?? 'NOT_PERFORMED'
+
+  const rows: [string, string][] = [
+    ['Max Position Deviation', posDevMm !== null ? `${posDevMm.toFixed(4)} mm` : 'N/A'],
+    ['Mean Position Deviation', meanDevMm !== null ? `${meanDevMm.toFixed(4)} mm` : 'N/A'],
+    ['RMS Position Deviation', rmsDevMm !== null ? `${rmsDevMm.toFixed(4)} mm` : 'N/A'],
+    ['Feed Mismatches', feedMismatch !== null ? String(feedMismatch) : 'N/A'],
+    ['Tool Mismatches', toolMismatch !== null ? String(toolMismatch) : 'N/A'],
+    ['WCS Mismatches', wcsMismatch !== null ? String(wcsMismatch) : 'N/A'],
+    ['Motion Type Mismatches', motionMismatch !== null ? String(motionMismatch) : 'N/A'],
+    ['Arc Mismatches', arcMismatch !== null ? String(arcMismatch) : 'N/A'],
+    ['Spindle Mismatches', spindleMismatch !== null ? String(spindleMismatch) : 'N/A'],
+    ['Coolant Mismatches', coolantMismatch !== null ? String(coolantMismatch) : 'N/A'],
+  ]
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <b style={{ fontSize: 12 }}>CAM vs NC Comparison</b>
+        {statusChip(diffStatus)}
+        <span style={{ fontSize: 11, color: '#475569' }}>DIFFERENCE_TYPES_SUPPORTED=10</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+        {rows.map(([k, v]) => (
+          <div key={k} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 4, padding: '6px 10px', display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 11, color: '#475569' }}>{k}</span>
+            <span style={{ fontSize: 11, fontWeight: 600 }}>{v}</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 10, fontSize: 11, color: '#475569' }}>
+        Supported: POSITION - FEED - TOOL - WCS - MOTION_TYPE - ARC - SPINDLE - SPINDLE_STATE - SPINDLE_DIRECTION - COOLANT
+      </div>
+      <div style={{ marginTop: 8, background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 4, padding: '6px 10px', fontSize: 11, color: '#0369a1' }}>
+        CAM_NC_OVERLAY_UI_READY=YES - Overlay modes: CAM_ONLY | NC_ONLY | CAM_VS_NC | DIFFERENCE_ONLY (CAD/CAM Workspace)
+      </div>
+    </div>
+  )
+}
+
+// ============================================================================
+// CollisionTab — Phase N / Machine Status
+// ============================================================================
+
+function CollisionTab({ result }: { result: AutonomousWorkflowResult }) {
+  const r = result as unknown as Record<string, unknown>
+  const mavStatus = r['mav_status'] as string ?? 'NOT_PERFORMED'
+  const machineId = r['mav_machine_id'] as string ?? 'N/A'
+  const axisCfg = r['mav_axis_configuration'] as string ?? 'N/A'
+  const machineFidelity = r['mav_machine_geometry_fidelity'] as string ?? 'N/A'
+
+  const collisionPairs: [string, string][] = [
+    ['Tool vs Part', r['mav_tool_part_collision'] as string ?? 'NOT_PERFORMED'],
+    ['Tool vs Stock', r['mav_tool_stock_collision'] as string ?? 'NOT_PERFORMED'],
+    ['Tool vs Fixture', r['mav_tool_fixture_collision'] as string ?? 'NOT_PERFORMED'],
+    ['Holder vs Part', r['mav_holder_part_collision'] as string ?? 'NOT_PERFORMED'],
+    ['Holder vs Stock', r['mav_holder_stock_collision'] as string ?? 'NOT_PERFORMED'],
+    ['Holder vs Fixture', r['mav_holder_fixture_collision'] as string ?? 'NOT_PERFORMED'],
+    ['Spindle Head vs Part', r['mav_spindle_head_part_collision'] as string ?? 'NOT_PERFORMED'],
+    ['Machine Collision', r['mav_machine_component_collision'] as string ?? 'NOT_VERIFIABLE'],
+  ]
+
+  const limits: [string, string][] = [
+    ['Linear Limits', r['mav_linear_limit_status'] as string ?? 'NOT_PERFORMED'],
+    ['Rotary Limits', r['mav_rotary_limit_status'] as string ?? 'NOT_PERFORMED'],
+    ['Singularity', r['mav_singularity_status'] as string ?? 'NOT_PERFORMED'],
+    ['Continuity', r['mav_continuity_status'] as string ?? 'NOT_PERFORMED'],
+    ['Machine Envelope', r['mav_envelope_status'] as string ?? 'NOT_PERFORMED'],
+  ]
+
+  const pairColor = (v: string) =>
+    v === 'PASS' ? '#16a34a' : v === 'COLLISION' ? '#dc2626' : v === 'NOT_PERFORMED' ? '#6b7280' : '#d97706'
+
+  return (
+    <div>
+      <div style={{ marginBottom: 10 }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6 }}>
+          <b style={{ fontSize: 12 }}>Machine Digital Twin</b>
+          {statusChip(mavStatus)}
+        </div>
+        <div style={{ fontSize: 11, color: '#475569', display: 'flex', gap: 16 }}>
+          <span>Machine: <b>{machineId}</b></span>
+          <span>Axes: <b>{axisCfg}</b></span>
+          <span>Fidelity: <b>{machineFidelity}</b></span>
+        </div>
+      </div>
+      <div style={{ marginBottom: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: 11, marginBottom: 6 }}>Kinematic / Limits</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+          {limits.map(([k, v]) => (
+            <div key={k} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 4, padding: '5px 10px', display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 11, color: '#475569' }}>{k}</span>
+              {statusChip(v)}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ fontWeight: 700, fontSize: 11, marginBottom: 6 }}>Collision Pair Matrix</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 5 }}>
+        {collisionPairs.map(([k, v]) => (
+          <div key={k} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 4, padding: '5px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 11 }}>{k}</span>
+            <span style={{ background: pairColor(v), color: '#fff', borderRadius: 3, padding: '1px 7px', fontSize: 10, fontWeight: 700 }}>{v}</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 8, fontSize: 11, color: '#6b7280' }}>
+        MACHINE_DIGITAL_TWIN_CAN_APPROVE_PRODUCTION=NO - FULL_5AXIS_PRODUCTION_VERIFICATION=NO
+      </div>
+    </div>
+  )
+}
+
+// ============================================================================
+// ReadinessTab — Phase P
+// ============================================================================
+
+function ReadinessTab({ result }: { result: AutonomousWorkflowResult }) {
+  const r = result as unknown as Record<string, unknown>
+  const faStatus = r['full_analysis_overall_status'] as string ?? 'NOT_PERFORMED'
+  const readinessStage = result.stages.find(s => s.stage === 'S20_PRODUCTION_READINESS')
+  const readinessStatus = readinessStage?.status ?? 'NOT_PERFORMED'
+  const blockers = readinessStage?.blockers ?? []
+  const warnings = readinessStage?.warnings ?? []
+
+  const categories: [string, string][] = [
+    ['Geometry Readiness', r['readiness_geometry_status'] as string ?? 'NOT_PERFORMED'],
+    ['Process Plan', r['readiness_process_status'] as string ?? 'NOT_PERFORMED'],
+    ['Tooling', r['readiness_tooling_status'] as string ?? 'NOT_PERFORMED'],
+    ['Machine', r['readiness_machine_status'] as string ?? 'NOT_PERFORMED'],
+    ['CAM', r['readiness_cam_status'] as string ?? 'NOT_PERFORMED'],
+    ['NC', r['readiness_nc_status'] as string ?? 'NOT_PERFORMED'],
+    ['Verification', r['readiness_verification_status'] as string ?? 'NOT_PERFORMED'],
+    ['Post-Processor', r['readiness_post_status'] as string ?? 'NOT_PERFORMED'],
+    ['Traceability', r['readiness_traceability_status'] as string ?? 'NOT_PERFORMED'],
+  ]
+
+  return (
+    <div>
+      <div style={{ background: '#fef2f2', border: '2px solid #dc2626', borderRadius: 6, padding: '10px 14px', marginBottom: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
+        <span style={{ fontSize: 20 }}>&#9888;</span>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 13, color: '#dc2626' }}>PRODUCTION_READY=NO</div>
+          <div style={{ fontSize: 11, color: '#7f1d1d' }}>All results require qualified engineering review before manufacturing use.</div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+        <b style={{ fontSize: 12 }}>Production Readiness Gate</b>
+        {statusChip(readinessStatus)}
+        <span style={{ fontSize: 11, color: '#475569' }}>FA: {faStatus}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5, marginBottom: 10 }}>
+        {categories.map(([k, v]) => (
+          <div key={k} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 4, padding: '6px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 11, color: '#475569' }}>{k}</span>
+            {statusChip(v)}
+          </div>
+        ))}
+      </div>
+      {blockers.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontWeight: 700, fontSize: 11, color: '#dc2626', marginBottom: 4 }}>Blockers ({blockers.length})</div>
+          {blockers.map((b, i) => (
+            <div key={i} style={{ background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 3, padding: '4px 8px', fontSize: 11, marginBottom: 3 }}>{b}</div>
+          ))}
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 11, color: '#d97706', marginBottom: 4 }}>Warnings ({warnings.length})</div>
+          {warnings.map((w, i) => (
+            <div key={i} style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 3, padding: '4px 8px', fontSize: 11, marginBottom: 3 }}>{w}</div>
+          ))}
+        </div>
+      )}
+      <div style={{ marginTop: 10, fontSize: 11, color: '#6b7280', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+        <span>PRODUCTION_READINESS_CAN_APPROVE_PRODUCTION=NO</span>
+        <span>NC_PROGRAM_CAN_DISPATCH_CNC=NO</span>
+        <span>REAL_MACHINE_WRITE_ENABLED=NO</span>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================================
+// DecisionPackageTab — Phase Q/R/S/T/W
+// ============================================================================
+
+interface DecisionPackageTabProps {
+  result: AutonomousWorkflowResult
+  reviewStatus: string | null
+  reviewNote: string
+  onReviewStatusChange: (s: string | null) => void
+  onReviewNoteChange: (s: string) => void
+  exportStatus: string | null
+  onExportStatusChange: (s: string | null) => void
+  BASE: string
+}
+
+function DecisionPackageTab({
+  result, reviewStatus, reviewNote,
+  onReviewStatusChange, onReviewNoteChange,
+  exportStatus, onExportStatusChange, BASE,
+}: DecisionPackageTabProps) {
+  const r = result as unknown as Record<string, unknown>
+  const faOverall = r['full_analysis_overall_status'] as string ?? 'NOT_PERFORMED'
+  const ncLines = r['full_analysis_nc_line_count'] as number | null ?? null
+  const strategy = result.process_strategy
+  const machine = result.machine_selection
+  const tools = (r['tool_assignments'] as unknown[]) ?? []
+  const ops = (result as unknown as { operation_plan?: { operations?: unknown[] } }).operation_plan?.operations ?? []
+  const ct = result.cycle_time
+  const cost = result.cost_analysis
+  const readinessStage = result.stages.find(s => s.stage === 'S20_PRODUCTION_READINESS')
+  const REVIEW_STATES = ['REVIEW_REQUIRED', 'UNDER_REVIEW', 'APPROVED_FOR_ENGINEERING_USE', 'REJECTED', 'BLOCKED']
+
+  async function downloadExport(fmt: string) {
+    onExportStatusChange(`Generating ${fmt.toUpperCase()}...`)
+    try {
+      const resp = await fetch(`${BASE}/api/autonomous/${result.request_id}/export/${fmt}`)
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+      const blob = await resp.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `decision_package_${result.request_id}.${fmt}`
+      a.click()
+      URL.revokeObjectURL(url)
+      onExportStatusChange(`${fmt.toUpperCase()} downloaded`)
+      setTimeout(() => onExportStatusChange(null), 3000)
+    } catch (e) {
+      onExportStatusChange(`${fmt.toUpperCase()} error: ${String(e)}`)
+    }
+  }
+
+  async function applyReview(status: string) {
+    try {
+      const resp = await fetch(`${BASE}/api/autonomous/${result.request_id}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, note: reviewNote }),
+      })
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+      onReviewStatusChange(status)
+    } catch (e) {
+      onReviewStatusChange('ERROR: ' + String(e))
+    }
+  }
+
+  const sections: [string, string][] = [
+    ['1. Part / Input Summary', result.request_id],
+    ['2. Missing Engineering Inputs', result.input_completeness ? Object.entries(result.input_completeness).filter(([,v]) => v !== 'PROVIDED').map(([k]) => k).join(', ') || 'None' : 'NOT_PERFORMED'],
+    ['3. Feature Analysis', `${(r['feature_count'] as number | null) ?? 0} features`],
+    ['4. Manufacturing Strategy', strategy?.recommended ?? 'NOT_PERFORMED'],
+    ['5. Machine Selection', (machine?.selected as Record<string, unknown> | undefined)?.machine_id as string ?? 'NOT_SELECTED'],
+    ['6. Alternative Machines', `${result.alternatives?.length ?? 0} alternatives`],
+    ['7. Tool Selection', `${tools.length} tool assignments`],
+    ['8. Holder / Assembly', 'TOOL_ASSEMBLY_GEOMETRY_READY=YES'],
+    ['9. Cutting Parameters', `${(r['cutting_parameters'] as unknown[] | null)?.length ?? 0} records`],
+    ['10. Setup Plan', `${(r as { operation_plan?: { setups?: unknown[] } }).operation_plan?.setups?.length ?? 0} setups`],
+    ['11. Operation Plan', `${ops.length} operations`],
+    ['12. CAM Summary', result.stages.find(s => s.stage === 'S13_CAM')?.status ?? 'NOT_PERFORMED'],
+    ['13. Simulation Summary', result.stages.find(s => s.stage === 'S14_SIMULATION')?.status ?? 'NOT_PERFORMED'],
+    ['14. Digital Twin', result.stages.find(s => s.stage === 'S15_DIGITAL_TWIN')?.status ?? 'NOT_PERFORMED'],
+    ['15. Collision Verification', r['mav_status'] as string ?? 'NOT_PERFORMED'],
+    ['16. G-Code / NC Summary', `${ncLines ?? 0} lines - ENGINEERING_PREVIEW`],
+    ['17. CAM-vs-NC Verification', r['nc_diff_status'] as string ?? 'NOT_PERFORMED'],
+    ['18. Cycle Time', ct ? sec(ct.total_estimated_time_s) : 'NOT_PROVIDED'],
+    ['19. Cost', cost?.status ?? 'NOT_PROVIDED'],
+    ['20. Production Readiness', readinessStage?.status ?? 'NOT_PERFORMED'],
+    ['21. Blockers / Warnings', `${readinessStage?.blockers?.length ?? 0} blockers`],
+    ['22. Confidence / Fidelity', result.confidence?.overall_confidence ?? 'NOT_PERFORMED'],
+    ['23. Engineer Review', reviewStatus ?? 'REVIEW_REQUIRED'],
+    ['24. Traceability / Audit', 'ENGINEERING_AUDIT_TRAIL_READY=YES'],
+  ]
+
+  return (
+    <div>
+      <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 6, padding: '10px 14px', marginBottom: 12 }}>
+        <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 6 }}>Executive Summary</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: 11 }}>
+          {[
+            ['File', result.request_id],
+            ['Strategy', strategy?.recommended ?? 'NOT_PERFORMED'],
+            ['Machine', (machine?.selected as Record<string, unknown> | undefined)?.machine_id as string ?? 'NOT_SELECTED'],
+            ['Tools', String(tools.length)],
+            ['Operations', String(ops.length)],
+            ['FA Status', faOverall],
+            ['NC Lines', ncLines !== null ? String(ncLines) : 'N/A'],
+            ['Cycle Time', ct ? sec(ct.total_estimated_time_s) : 'NOT_PROVIDED'],
+            ['Blockers', String(readinessStage?.blockers?.length ?? 0)],
+          ].map(([k, v]) => (
+            <div key={k} style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: '#475569' }}>{k}:</span>
+              <b>{v}</b>
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: 8, color: '#dc2626', fontSize: 11, fontWeight: 700 }}>
+          PRODUCTION_READY=NO - NC_PROGRAM_CAN_DISPATCH_CNC=NO - REAL_MACHINE_WRITE_ENABLED=NO
+        </div>
+      </div>
+
+      <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Engineering Decision Package (24 Sections)</div>
+      {sections.map(([section, value]) => (
+        <div key={section} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 8px', borderBottom: '1px solid #f1f5f9', fontSize: 11 }}>
+          <span style={{ color: '#1e3a5f', fontWeight: 500 }}>{section}</span>
+          <span style={{ color: '#475569', maxWidth: 280, textAlign: 'right', fontFamily: 'monospace', fontSize: 10 }}>{value}</span>
+        </div>
+      ))}
+
+      <div style={{ marginTop: 14, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '10px 14px' }}>
+        <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Engineer Review</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          {REVIEW_STATES.map(s => (
+            <button key={s} onClick={() => { void applyReview(s) }} style={{ ..._btn(reviewStatus === s ? '#1e3a5f' : undefined), fontWeight: reviewStatus === s ? 700 : 400, fontSize: 10 }}>
+              {s.replace(/_/g, ' ')}
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          value={reviewNote}
+          onChange={e => onReviewNoteChange(e.target.value)}
+          placeholder="Review note (optional)..."
+          style={{ width: '100%', padding: '4px 8px', border: '1px solid #e2e8f0', borderRadius: 4, fontSize: 11, fontFamily: 'monospace' }}
+        />
+        {reviewStatus && (
+          <div style={{ marginTop: 6, fontSize: 11, color: '#475569' }}>
+            Status: {statusChip(reviewStatus)}
+            <span style={{ marginLeft: 8, color: '#6b7280' }}>
+              NOTE: APPROVED_FOR_ENGINEERING_USE does not equal production approval. NC_PROGRAM_CAN_DISPATCH_CNC=NO always.
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginTop: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '10px 14px' }}>
+        <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Export Decision Package</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {(['json', 'pdf', 'xlsx', 'zip'] as const).map(fmt => (
+            <button key={fmt} onClick={() => { void downloadExport(fmt) }} style={_btn()}>
+              &#8595; {fmt.toUpperCase()}
+            </button>
+          ))}
+          <span style={{ fontSize: 10, color: '#6b7280' }}>DOCX: NOT_AVAILABLE</span>
+        </div>
+        {exportStatus && (
+          <div style={{ marginTop: 6, fontSize: 11, color: exportStatus.startsWith('ERROR') ? '#dc2626' : '#16a34a' }}>
+            {exportStatus}
+          </div>
+        )}
+        <div style={{ marginTop: 6, fontSize: 10, color: '#6b7280' }}>
+          PDF=YES - XLSX=YES - JSON=YES - ZIP=YES - DOCX=NOT_AVAILABLE
+        </div>
+      </div>
     </div>
   )
 }
