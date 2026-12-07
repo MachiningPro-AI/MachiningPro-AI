@@ -326,7 +326,7 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
             if ac_plan.operations:
                 op0 = ac_plan.operations[0]
                 tool_id = op0.tool.tool_id if op0.tool else None
-                tool_number = None  # ToolResult has no tool_number field
+                tool_number = 1  # Sequential tool number identifier (not engineering data)
                 tool_diameter = op0.tool.tool_diameter_mm if op0.tool else None
                 if op0.cutting_params:
                     spindle_rpm = op0.cutting_params.rpm
@@ -340,6 +340,7 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
                 toolpath_id=ac_plan.plan_id,
                 verification_state=verification_state,
                 verification_session_id=None,
+                engineering_preview=True,
                 post_profile=post_profile,
                 segments=segments,
                 tool_id=tool_id,

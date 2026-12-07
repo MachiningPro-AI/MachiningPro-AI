@@ -1,0 +1,67 @@
+{
+  "sample_origin": "IN_HOUSE_BENCHMARK",
+  "qualification_class": "SOFTWARE_BENCHMARK",
+  "is_real_external_sample": false,
+  "is_dispatchable": false,
+  "production_released": false,
+  "parser_backend": "gmsh-4.15.2+occ",
+  "sample_id": "P10-S4",
+  "description": "Shoulder block - 60x40x25 mm, 1 shoulder step (20x40x8), 2 through holes d8",
+  "stock_dimensions_mm": [
+    60,
+    40,
+    25
+  ],
+  "entity_counts": {
+    "volumes": 1,
+    "surfaces": 10,
+    "curves": 24,
+    "vertices": 16
+  },
+  "surface_classes": {
+    "planar": 8,
+    "cylindrical": 2,
+    "unknown": 0
+  },
+  "bbox_mm": {
+    "x": [
+      0.0,
+      60.0
+    ],
+    "y": [
+      0.0,
+      40.0
+    ],
+    "z": [
+      0.0,
+      25.0
+    ]
+  },
+  "features": {
+    "shoulder_steps": [
+      {
+        "x_mm": 20,
+        "y_mm": 40,
+        "depth_mm": 8,
+        "x_start_mm": 40
+      }
+    ],
+    "through_holes": [
+      {
+        "diameter_mm": 8.0,
+        "center_xy_mm": [
+          15,
+          20
+        ]
+      },
+      {
+        "diameter_mm": 8.0,
+        "center_xy_mm": [
+          50,
+          20
+        ],
+        "max_z_mm": 17
+      }
+    ]
+  }
+}

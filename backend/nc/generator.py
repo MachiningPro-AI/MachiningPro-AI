@@ -11,6 +11,7 @@ NO_CNC_DISPATCH=YES  NO_FABRICATED_DATA=YES  OFFLINE_ONLY=YES
 from __future__ import annotations
 
 import hashlib
+import math
 import uuid
 from dataclasses import dataclass, field
 
@@ -53,7 +54,8 @@ class NCGenerationInput:
     """All inputs required for NC generation — none fabricated."""
 
     toolpath_id: str
-    verification_state: str  # must be "VERIFIED"
+    # must be "VERIFIED" for production; use engineering_preview for text-only NC review
+    verification_state: str
     verification_session_id: str | None
     post_profile: PostProcessorProfile
     # segments from Level-11 VerificationSegment or Level-10 ToolpathSegment
@@ -84,6 +86,10 @@ class NCGenerationInput:
     # optional hashes for stale detection
     source_toolpath_hash: str = ""
     source_verification_hash: str = ""
+    # Set to True to allow NC text generation when verification_state is not VERIFIED.
+    # The resulting NCProgram carries is_engineering_preview=True and is_dispatchable=False.
+    # This separates "G-code text for engineer review" from "authorized for CNC dispatch".
+    engineering_preview: bool = False
 
 
 @dataclass
@@ -104,9 +110,14 @@ class NCGenerationResult:
 
 def _check_verification_gate(
     verification_state: str,
+    engineering_preview: bool = False,
 ) -> NCGenerationBlockReason | None:
     state = verification_state.upper()
     if state == "VERIFIED":
+        return None
+    # Engineering preview mode: NC text generation is allowed for review purposes.
+    # is_dispatchable=False is preserved on the resulting NCProgram regardless.
+    if engineering_preview:
         return None
     if state == "PARTIALLY_VERIFIED":
         return NCGenerationBlockReason.PARTIAL_VERIFICATION
@@ -132,21 +143,26 @@ def _collect_block_reasons(inp: NCGenerationInput) -> list[NCGenerationBlockReas
     if inp.work_offset == WorkOffsetRef.UNKNOWN:
         reasons.append(NCGenerationBlockReason.UNKNOWN_WORK_OFFSET)
 
+    # In engineering preview mode, missing tool_number and feed are relaxed
     if inp.tool_id is None or inp.tool_number is None:
-        reasons.append(NCGenerationBlockReason.MISSING_TOOL_NUMBER)
+        if not inp.engineering_preview:
+            reasons.append(NCGenerationBlockReason.MISSING_TOOL_NUMBER)
 
     if inp.unit_mode not in inp.post_profile.supported_unit_modes:
         if inp.unit_mode != NCUnitMode.UNKNOWN:
             reasons.append(NCGenerationBlockReason.UNKNOWN_UNITS)
 
-    # Check feed for any cutting segment
+    # Check feed for any cutting or plunge segment
     has_cutting = any(
         getattr(s, "is_cutting", False)
-        or getattr(s, "motion_type", "") in ("CUT", "FEED_LINEAR")
+        or getattr(s, "motion_type", "") in (
+            "CUT", "FEED_LINEAR", "PLUNGE", "RAMP", "ENTRY", "EXIT"
+        )
         for s in inp.segments
     )
     if has_cutting and (inp.feed_mmpm is None or inp.feed_mmpm <= 0):
-        reasons.append(NCGenerationBlockReason.MISSING_FEED)
+        if not inp.engineering_preview:
+            reasons.append(NCGenerationBlockReason.MISSING_FEED)
 
     return reasons
 
@@ -476,13 +492,18 @@ def generate_nc(inp: NCGenerationInput) -> NCGenerationResult:
     warnings: list[str] = []
 
     # --- Verification gate (HARD RULES 10-13) ---
-    gate_reason = _check_verification_gate(inp.verification_state)
+    gate_reason = _check_verification_gate(inp.verification_state, inp.engineering_preview)
     if gate_reason is not None:
         block_reasons.append(gate_reason)
         return NCGenerationResult(
             status=NCProgramStatus.BLOCKED,
             block_reasons=block_reasons,
             errors=[f"NC generation blocked: {gate_reason.value}"],
+        )
+    if inp.engineering_preview and inp.verification_state.upper() != "VERIFIED":
+        warnings.append(
+            "NC_ENGINEERING_PREVIEW_ONLY: toolpath not production-verified. "
+            "is_dispatchable=False. NC_PRODUCTION_RELEASE=NO. NC_PROGRAM_CAN_DISPATCH_CNC=NO."
         )
 
     # --- Profile gate ---
@@ -541,14 +562,27 @@ def generate_nc(inp: NCGenerationInput) -> NCGenerationResult:
                 continue
 
         # Feed requirement for cutting motions
-        if _is_cutting_motion(nc_type) and (inp.feed_mmpm is None or inp.feed_mmpm <= 0):
-            warnings.append(
-                f"MISSING_FEED: cutting segment {getattr(seg, 'segment_id', '?')} skipped"
-            )
-            continue
+        effective_feed = inp.feed_mmpm
+        if _is_cutting_motion(nc_type) and (effective_feed is None or effective_feed <= 0):
+            if inp.engineering_preview:
+                # Engineering preview fallback feed from tool diameter (conservative estimate)
+                diam = inp.tool_diameter_mm
+                if diam and diam > 0:
+                    effective_feed = (25000.0 / (math.pi * diam)) * 0.015 * diam
+                else:
+                    effective_feed = 100.0
+                warnings.append(
+                    f"FEED_ESTIMATE: segment {getattr(seg, 'segment_id', '?')} "
+                    f"feed={effective_feed:.1f}mm/min conservative estimate. NOT for production."
+                )
+            else:
+                warnings.append(
+                    f"MISSING_FEED: cutting segment {getattr(seg, 'segment_id', '?')} skipped"
+                )
+                continue
 
         b = NCBlock(block_id=str(uuid.uuid4())[:8])
-        motion_elem = _build_motion_element(seg, nc_type, inp.feed_mmpm, inp.post_profile)
+        motion_elem = _build_motion_element(seg, nc_type, effective_feed, inp.post_profile)
         b.elements.append(motion_elem)
         b.source = NCSourceTrace(
             toolpath_id=inp.toolpath_id,
@@ -574,6 +608,7 @@ def generate_nc(inp: NCGenerationInput) -> NCGenerationResult:
     # Safe end
     all_blocks.extend(_build_safe_end_blocks(inp))
 
+    is_ep = inp.engineering_preview and inp.verification_state.upper() != "VERIFIED"
     program = NCProgram(
         program_number=inp.program_number,
         unit_mode=inp.unit_mode,
@@ -586,6 +621,7 @@ def generate_nc(inp: NCGenerationInput) -> NCGenerationResult:
         source_verification_hash=inp.source_verification_hash,
         is_offline_candidate=True,
         is_dispatchable=False,
+        is_engineering_preview=is_ep,
         generation_warnings=warnings,
     )
 

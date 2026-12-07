@@ -164,6 +164,7 @@ class NCProgram(BaseModel):
     # safety invariants
     is_offline_candidate: bool = True
     is_dispatchable: bool = False  # invariant — always False at Level 12
+    is_engineering_preview: bool = False  # True when generated without production verification
     safety_warnings: list[str] = Field(
         default_factory=lambda: [
             "OFFLINE VALIDATION REQUIRED",
