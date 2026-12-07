@@ -19,6 +19,10 @@ import base64
 import pytest
 from fastapi.testclient import TestClient
 
+# Phase I (Beta.9 Part 2): skip entire module if ezdxf is not installed.
+# DXF parsing is an optional capability; tests must not ERROR when the dep is absent.
+pytest.importorskip("ezdxf")
+
 from backend.api.app import app
 from backend.api.drawing_parser import _extract_dxf_annotations
 

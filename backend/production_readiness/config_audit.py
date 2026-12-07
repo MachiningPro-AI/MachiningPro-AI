@@ -77,7 +77,18 @@ class ConfigAuditReport:
 # ---------------------------------------------------------------------------
 
 def _check_auth_mode() -> ConfigCheck:
-    """CA-01: Authentication mode is configured."""
+    """CA-01: Authentication mode is configured (environment-aware).
+
+    Policy:
+    - PRODUCTION environment (MACHININGPRO_ENV=production): only PILOT mode is PASS.
+      DEV mode → FAIL (not suitable for production).
+      Unconfigured → FAIL.
+    - DEVELOPMENT environment (default): DEV mode → WARN (acceptable, not recommended).
+      Unconfigured → WARN (not FAIL — dev environment may omit auth temporarily).
+    """
+    env = os.getenv("MACHININGPRO_ENV", "development").lower()
+    is_production = env in {"production", "staging", "prod"}
+
     pilot_file = os.getenv("MACHININGPRO_PILOT_USERS_FILE", "")
     dev_user = os.getenv("MACHININGPRO_DEV_USERNAME", "")
     dev_pass = os.getenv("MACHININGPRO_DEV_PASSWORD", "")
@@ -88,10 +99,20 @@ def _check_auth_mode() -> ConfigCheck:
             check_id="CA-01",
             description="Authentication mode: PILOT mode (MACHININGPRO_PILOT_USERS_FILE)",
             status=ConfigCheckStatus.PASS,
-            detail="PILOT mode active",
+            detail=f"PILOT mode active (env={env})",
         )
 
     if dev_user and dev_pass and dev_secret:
+        if is_production:
+            return ConfigCheck(
+                check_id="CA-01",
+                description="Authentication mode: DEV mode in production environment",
+                status=ConfigCheckStatus.FAIL,
+                detail=f"DEV mode is not suitable for MACHININGPRO_ENV={env}",
+                remediation=(
+                    "Set MACHININGPRO_PILOT_USERS_FILE for production/staging deployment"
+                ),
+            )
         return ConfigCheck(
             check_id="CA-01",
             description="Authentication mode: DEV mode (env vars)",
@@ -113,17 +134,30 @@ def _check_auth_mode() -> ConfigCheck:
             description="Authentication mode: incomplete DEV mode configuration",
             status=ConfigCheckStatus.FAIL,
             detail=f"DEV mode partially configured. Missing: {missing}",
-            remediation=(  # noqa: E501
+            remediation=(
                 "Provide all three: MACHININGPRO_DEV_USERNAME, "
                 "MACHININGPRO_DEV_PASSWORD, MACHININGPRO_DEV_JWT_SECRET"
             ),
         )
 
+    # No auth configured at all
+    if is_production:
+        return ConfigCheck(
+            check_id="CA-01",
+            description="Authentication mode: not configured",
+            status=ConfigCheckStatus.FAIL,
+            detail=f"No authentication mode configured for MACHININGPRO_ENV={env}",
+            remediation=(
+                "Set MACHININGPRO_PILOT_USERS_FILE (production) or "
+                "MACHININGPRO_DEV_USERNAME + MACHININGPRO_DEV_PASSWORD + "
+                "MACHININGPRO_DEV_JWT_SECRET (dev)"
+            ),
+        )
     return ConfigCheck(
         check_id="CA-01",
-        description="Authentication mode: not configured",
-        status=ConfigCheckStatus.FAIL,
-        detail="No authentication mode configured",
+        description="Authentication mode: not configured (development environment)",
+        status=ConfigCheckStatus.WARN,
+        detail="No auth configured. Acceptable in development; FAIL in production.",
         remediation=(
             "Set MACHININGPRO_PILOT_USERS_FILE (production) or "
             "MACHININGPRO_DEV_USERNAME + MACHININGPRO_DEV_PASSWORD + "

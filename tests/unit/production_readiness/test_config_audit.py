@@ -5,16 +5,12 @@ controlled environment variables.
 """
 from __future__ import annotations
 
-import os
-import pytest
-
 from backend.production_readiness.config_audit import (
     ConfigAuditReport,
     ConfigCheck,
     ConfigCheckStatus,
     _check_auth_mode,
     _check_cors_origins,
-    _check_data_directory,
     _check_jwt_secret_strength,
     _check_log_level,
     _check_version_consistency,
@@ -96,7 +92,23 @@ class TestAuthModeCheck:
         result = _check_auth_mode()
         assert result.status == ConfigCheckStatus.FAIL
 
-    def test_no_auth_configured_fail(self, monkeypatch):
+    def test_no_auth_configured_dev_env_warn(self, monkeypatch):
+        """In dev environment (default), no auth config → WARN (env-aware CA-01).
+        Note: This test was updated in Beta.9 Part 2 when CA-01 became env-aware.
+        Production environment still FAILs for missing auth (see test_config_env_aware.py).
+        """
+        monkeypatch.delenv("MACHININGPRO_ENV", raising=False)
+        monkeypatch.delenv("MACHININGPRO_PILOT_USERS_FILE", raising=False)
+        monkeypatch.delenv("MACHININGPRO_DEV_USERNAME", raising=False)
+        monkeypatch.delenv("MACHININGPRO_DEV_PASSWORD", raising=False)
+        monkeypatch.delenv("MACHININGPRO_DEV_JWT_SECRET", raising=False)
+        result = _check_auth_mode()
+        # Dev env: WARN (not FAIL); production env would be FAIL (tested separately)
+        assert result.status == ConfigCheckStatus.WARN
+
+    def test_no_auth_configured_production_env_fail(self, monkeypatch):
+        """In production environment, no auth config → FAIL."""
+        monkeypatch.setenv("MACHININGPRO_ENV", "production")
         monkeypatch.delenv("MACHININGPRO_PILOT_USERS_FILE", raising=False)
         monkeypatch.delenv("MACHININGPRO_DEV_USERNAME", raising=False)
         monkeypatch.delenv("MACHININGPRO_DEV_PASSWORD", raising=False)

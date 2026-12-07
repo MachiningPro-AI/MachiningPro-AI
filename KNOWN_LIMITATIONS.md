@@ -221,3 +221,24 @@ frontend (`NcOverlayViewModel` in `nc_path.ts`). No 3D canvas component renders
 it in beta.8. Scheduled for a future sprint when the CAD/CAM workspace Three.js
 integration is extended.  
 `NC_3D_RENDERING_SPRINT=DEFERRED`
+
+
+**KL-39 — Production readiness gate is synchronous — PARTIALLY_RESOLVED (Beta.9 Part 2)**
+`run_production_readiness_gate()` performs all SI/CA/DC checks synchronously, taking ~3.5s
+per uncached evaluation. The 60s in-process cache (`GATE_CACHE_TTL_SECONDS=60`) reduces
+effective polling overhead to near-zero for normal usage patterns. The underlying synchronous
+evaluation remains; async/background-task refactoring would be needed to fully resolve this.
+`KL-39_STATUS=PARTIALLY_RESOLVED · CACHE_MITIGATES_POLLING_OVERHEAD=YES`
+
+**KL-40 — DXF test isolation: optional ezdxf dependency — RESOLVED (Beta.9 Part 2)**
+DXF test modules used to ERROR at collection time when `ezdxf` was not installed.
+`pytest.importorskip("ezdxf")` guards added to 5 test modules. Tests now SKIP cleanly.
+No change to production DXF parsing behavior.
+`KL-40_STATUS=RESOLVED · DXF_OPTIONAL_DEPENDENCY_HANDLED=YES`
+
+**KL-41 — Config audit CA-01 always WARN/FAIL in default dev environment — RESOLVED (Beta.9 Part 2)**
+CA-01 was not distinguishing development vs production environments, causing it to always
+WARN/FAIL in a default dev setup (no env vars configured). CA-01 is now environment-aware
+via `MACHININGPRO_ENV` env var: dev environment allows WARN for missing auth; production/staging
+environments FAIL closed. PILOT mode is PASS in all environments.
+`KL-41_STATUS=RESOLVED · CONFIG_AUDIT_ENV_AWARE=YES`

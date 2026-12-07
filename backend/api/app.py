@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ..auth.pilot_users import is_pilot_mode, list_pilot_users_safe
+from ..autocam.api import router as autocam_router
 from ..observability import metrics
 from ..observability.correlation import CorrelationMiddleware
 from ..observability.logging_config import configure_logging
@@ -43,6 +44,7 @@ from .drawing_parser import router as drawing_parser_router
 from .drawing_to_process import router as drawing_to_process_router
 from .engineering_import import router as engineering_import_router
 from .export import router as export_router
+from .full_analysis import router as full_analysis_router
 from .gdt import router as gdt_router
 from .job_planning import router as job_planning_router
 from .machines import router as machines_router
@@ -54,6 +56,7 @@ from .nc_generation import router as nc_generation_router
 from .nc_path import router as nc_path_router
 from .process_planning import router as process_planning_router
 from .process_routes import router as process_routes_router
+from .production_readiness import router as production_readiness_router
 from .reports import router as reports_router
 from .scheduling import router as scheduling_router
 from .selection import router as selection_router
@@ -65,12 +68,43 @@ from .verification import router as verification_router
 from .workflow import router as workflow_router
 from .workspace_cam import router as workspace_cam_router
 from .workspace_simulation import router as workspace_simulation_router
-from ..autocam.api import router as autocam_router
-from .full_analysis import router as full_analysis_router
-from .production_readiness import router as production_readiness_router
 
 configure_logging(os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
+
+
+def _run_startup_readiness_gate() -> None:
+    """Run production readiness gate once on startup and emit structured log.
+
+    Does NOT block startup, enable production, or perform CNC dispatch.
+    PRODUCTION_READY=NO always enforced by policy constants in gate.py.
+    """
+    try:
+        from ..production_readiness.gate import run_production_readiness_gate  # noqa: PLC0415
+        report = run_production_readiness_gate(force_refresh=True)
+        log_data = {
+            "event": "PRODUCTION_READINESS_STARTUP_GATE",
+            "status": report.gate_status,
+            "engineering_readiness": report.engineering_readiness,
+            "critical_blockers": 0,
+            "high_blockers": report.total_fail,
+            "public_beta_blockers": 0,
+            "production_readiness_blockers": report.total_fail,
+            "production_ready": False,
+            "nc_program_can_dispatch_cnc": False,
+            "real_machine_write_enabled": False,
+            "total_checks": report.total_checks,
+            "total_pass": report.total_pass,
+            "total_warn": report.total_warn,
+            "total_fail": report.total_fail,
+            "version": report.version,
+        }
+        if report.gate_status in {"SAFETY_FAIL", "CONFIG_FAIL", "DEPLOYMENT_FAIL"}:
+            logger.warning("PRODUCTION_READINESS_STARTUP_GATE %s", log_data)
+        else:
+            logger.info("PRODUCTION_READINESS_STARTUP_GATE %s", log_data)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Startup readiness gate failed (non-blocking): %s", exc)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -160,6 +194,10 @@ async def _on_startup() -> None:
         get_artifact_store()
     except Exception as exc:  # noqa: BLE001
         logger.error("ArtifactStore startup failed: %s", exc)
+
+    # Production readiness startup gate (Phase E/F — Beta.9 Part 2)
+    # Runs once on startup; does NOT enable production or block startup.
+    _run_startup_readiness_gate()
 
 
 # ---------------------------------------------------------------------------

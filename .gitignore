@@ -47,6 +47,13 @@ data/literature_catalog.csv
 # --- Runtime-generated report artifacts (regenerable, not source) ---
 artifacts/
 
+# --- Runtime data directory (SQLite databases, artifact blobs — never commit) ---
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/artifacts/
+data/cutting_param_reference.md
+
 # --- NC release-readiness artifacts (NC_PROGRAM_RELEASE_READINESS_01) ---
 # Browser automation session data
 .playwright-mcp/

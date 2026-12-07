@@ -1,18 +1,26 @@
 """Production readiness gate for MachiningPro AI.
 
 Aggregates safety invariant checks, configuration audit, and deployment checks
-into a single certification report.
+into a single certification report with a short-lived in-process cache.
 
 PRODUCTION_READY=NO — always enforced by policy, regardless of gate outcome.
+PRODUCTION_READINESS_CAN_APPROVE_PRODUCTION=NO — advisory only.
 This module cannot and does not change that policy.
 
 The gate is used to:
   1. Surface actionable pre-deployment issues
   2. Provide evidence for the certification record
   3. Track improvement across beta releases
+
+Caching:
+  GATE_CACHE_TTL_SECONDS=60 — cached results are valid for 60 s.
+  Callers may force a fresh evaluation with force_refresh=True.
+  Cache is in-process only; it does not survive restarts (intentional).
 """
 from __future__ import annotations
 
+import threading
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -26,6 +34,11 @@ NC_PROGRAM_CAN_DISPATCH_CNC: bool = False
 REAL_MACHINE_WRITE_ENABLED: bool = False
 AUTO_APPROVAL_ADDED: bool = False
 IS_DISPATCHABLE: bool = False
+PRODUCTION_READINESS_CAN_APPROVE_PRODUCTION: bool = False
+SOFTWARE_VALIDATION_CAN_SET_PRODUCTION_CERTIFIED: bool = False
+
+# Cache configuration — provenance: Beta.9 Part 2 hardening
+GATE_CACHE_TTL_SECONDS: int = 60
 
 
 @dataclass
@@ -36,12 +49,14 @@ class ProductionReadinessReport:
     config: ConfigAuditReport
     deployment: DeploymentReport
 
-    # Hard policy fields — always NO
+    # Hard policy fields — always NO (cannot be overridden by gate result)
     production_ready: bool = False
     nc_program_can_dispatch_cnc: bool = False
     real_machine_write_enabled: bool = False
     auto_approval_added: bool = False
     is_dispatchable: bool = False
+    production_readiness_can_approve_production: bool = False
+    software_validation_can_set_production_certified: bool = False
 
     @property
     def safety_pass(self) -> bool:
@@ -69,6 +84,21 @@ class ProductionReadinessReport:
         return "PASS"
 
     @property
+    def engineering_readiness(self) -> str:
+        """Advisory engineering readiness level.
+
+        Allowed values: NOT_READY | BLOCKED | PARTIAL | ENGINEERING_READY | REVIEW_REQUIRED
+        PRODUCTION_APPROVED is never returned — that decision is made by humans.
+        """
+        if not self.safety_pass:
+            return "BLOCKED"
+        if self.config.has_failures or self.deployment.has_failures:
+            return "PARTIAL"
+        if self.config.warn_count > 0 or self.deployment.warn_count > 0:
+            return "REVIEW_REQUIRED"
+        return "ENGINEERING_READY"
+
+    @property
     def total_checks(self) -> int:
         return (
             len(self.safety.checks)
@@ -93,6 +123,7 @@ class ProductionReadinessReport:
             "generated_at": self.generated_at,
             "version": self.version,
             "gate_status": self.gate_status,
+            "engineering_readiness": self.engineering_readiness,
             "total_checks": self.total_checks,
             "total_pass": self.total_pass,
             "total_warn": self.total_warn,
@@ -103,11 +134,52 @@ class ProductionReadinessReport:
             "real_machine_write_enabled": self.real_machine_write_enabled,
             "auto_approval_added": self.auto_approval_added,
             "is_dispatchable": self.is_dispatchable,
+            "production_readiness_can_approve_production": (
+                self.production_readiness_can_approve_production
+            ),
+            "software_validation_can_set_production_certified": (
+                self.software_validation_can_set_production_certified
+            ),
             # Subsystem reports
             "safety": self.safety.as_dict(),
             "config": self.config.as_dict(),
             "deployment": self.deployment.as_dict(),
         }
+
+
+# ---------------------------------------------------------------------------
+# In-process cache (Phase A/B)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class _CacheEntry:
+    timestamp: float
+    report: ProductionReadinessReport
+
+
+_cache_lock = threading.Lock()
+_cache: _CacheEntry | None = None
+
+
+def invalidate_gate_cache() -> None:
+    """Invalidate the in-process gate cache.
+
+    Call this when a readiness-relevant state transition occurs:
+    machine selection, tool selection, WCS change, CAM plan commit,
+    toolpath acceptance, post-processor selection, NC program generation,
+    NC verification, engineering review state change, or certification evidence.
+    """
+    global _cache  # noqa: PLW0603
+    with _cache_lock:
+        _cache = None
+
+
+def get_cache_age_seconds() -> float | None:
+    """Return age of cached result in seconds, or None if no valid cache."""
+    with _cache_lock:
+        if _cache is None:
+            return None
+        return time.monotonic() - _cache.timestamp
 
 
 def _get_version() -> str:
@@ -124,17 +196,34 @@ def _get_version() -> str:
     return "unknown"
 
 
-def run_production_readiness_gate() -> ProductionReadinessReport:
+def run_production_readiness_gate(
+    force_refresh: bool = False,
+) -> ProductionReadinessReport:
     """Run all production readiness checks and return the aggregated report.
 
+    Results are cached in-process for GATE_CACHE_TTL_SECONDS (default 60 s).
+    Pass force_refresh=True to bypass the cache.
+
     PRODUCTION_READY=NO is always enforced — this gate cannot change that.
+    PRODUCTION_READINESS_CAN_APPROVE_PRODUCTION=NO — advisory only.
     """
+    global _cache  # noqa: PLW0603
+
+    if not force_refresh:
+        with _cache_lock:
+            if _cache is not None:
+                age = time.monotonic() - _cache.timestamp
+                if age < GATE_CACHE_TTL_SECONDS:
+                    return _cache.report
+
     safety_report = run_safety_invariant_checks()
     config_report = run_config_audit()
     deploy_report = run_deployment_checks()
 
-    return ProductionReadinessReport(
-        generated_at=datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+    report = ProductionReadinessReport(
+        generated_at=(
+            datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        ),
         version=_get_version(),
         safety=safety_report,
         config=config_report,
@@ -145,4 +234,11 @@ def run_production_readiness_gate() -> ProductionReadinessReport:
         real_machine_write_enabled=False,
         auto_approval_added=False,
         is_dispatchable=False,
+        production_readiness_can_approve_production=False,
+        software_validation_can_set_production_certified=False,
     )
+
+    with _cache_lock:
+        _cache = _CacheEntry(timestamp=time.monotonic(), report=report)
+
+    return report

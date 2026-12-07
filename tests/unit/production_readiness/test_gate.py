@@ -1,8 +1,16 @@
 """Tests for the production readiness gate."""
 from __future__ import annotations
 
-import pytest
-
+from backend.production_readiness.config_audit import (
+    ConfigAuditReport,
+    ConfigCheck,
+    ConfigCheckStatus,
+)
+from backend.production_readiness.deployment_checks import (
+    DeployCheck,
+    DeployCheckStatus,
+    DeploymentReport,
+)
 from backend.production_readiness.gate import (
     AUTO_APPROVAL_ADDED,
     IS_DISPATCHABLE,
@@ -12,9 +20,11 @@ from backend.production_readiness.gate import (
     ProductionReadinessReport,
     run_production_readiness_gate,
 )
-from backend.production_readiness.config_audit import ConfigAuditReport, ConfigCheck, ConfigCheckStatus
-from backend.production_readiness.deployment_checks import DeployCheck, DeployCheckStatus, DeploymentReport
-from backend.production_readiness.safety_invariants import CheckStatus, InvariantCheck, SafetyInvariantReport
+from backend.production_readiness.safety_invariants import (
+    CheckStatus,
+    InvariantCheck,
+    SafetyInvariantReport,
+)
 
 
 class TestGateHardPolicyConstants:

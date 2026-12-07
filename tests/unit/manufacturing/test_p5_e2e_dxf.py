@@ -5,6 +5,9 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
+# Phase I (Beta.9 Part 2): skip entire module if ezdxf is not installed.
+pytest.importorskip("ezdxf")
+
 from backend.api.app import app
 
 client = TestClient(app)

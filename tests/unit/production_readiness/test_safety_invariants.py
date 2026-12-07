@@ -31,7 +31,6 @@ from backend.production_readiness.safety_invariants import (
     run_safety_invariant_checks,
 )
 
-
 # ---------------------------------------------------------------------------
 # Hard policy constants — always false
 # ---------------------------------------------------------------------------
