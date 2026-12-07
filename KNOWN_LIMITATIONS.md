@@ -242,3 +242,48 @@ WARN/FAIL in a default dev setup (no env vars configured). CA-01 is now environm
 via `MACHININGPRO_ENV` env var: dev environment allows WARN for missing auth; production/staging
 environments FAIL closed. PILOT mode is PASS in all environments.
 `KL-41_STATUS=RESOLVED · CONFIG_AUDIT_ENV_AWARE=YES`
+
+---
+
+## 11. Beta.9 New Limitations
+
+**KL-42 — SIMULTANEOUS_5AXIS_VERIFICATION_READY=NO**  
+Simultaneous 5-axis kinematic verification requires a fully demonstrated synchronized
+X/Y/Z+A/B/C+TCP continuous machining path. Partial inverse kinematics is implemented
+(3-axis=SOLVED, 4-axis B=SOLVED, 5-axis=PARTIAL) but no fully validated simultaneous path
+exists in the test suite. `FULL_5AXIS_PRODUCTION_VERIFICATION=NO` remains the system-wide
+invariant. Impact: 5-axis programs must be verified by qualified engineers using
+certified post-processors.  
+`FULL_5AXIS_PRODUCTION_VERIFICATION=NO · IK_5AXIS=PARTIAL`
+
+**KL-43 — MACHINE_MOTION_PLAYBACK_READY=NO**  
+Synchronized 3D axis-by-axis machine motion playback is not implemented.
+Kinematic verification results are reported as a summary (topology, segments_checked,
+limit violations, singularity events, continuity). No animated playback of machine
+components (spindle, table, axes) is available. Deferred to a future sprint.  
+`MACHINE_MOTION_PLAYBACK_READY=NO · KINEMATIC_SUMMARY_ONLY=YES`
+
+**KL-44 — Digital Twin Viewer 3D rendering deferred**  
+The digital twin viewer exposes machine verification data in the Full Auto Analysis
+result panel (topology, fidelity chips, collision matrix, status badges). Full 3D
+geometric rendering of PART/STOCK/FIXTURE/TOOL/HOLDER/SPINDLE_HEAD/TABLE in the
+CAD/CAM workspace panel is deferred. Backend data models for all layers are complete;
+frontend Three.js rendering integration is pending.  
+`DIGITAL_TWIN_VIEWER_READY=PARTIAL · BACKEND_DATA=YES · FRONTEND_3D=DEFERRED`
+
+**KL-45 — MACHINE_GEOMETRY_FIDELITY=BOUNDING_VOLUME for all catalog machines**  
+Default catalog machines (e.g., haas-vf-2ss) carry `BOUNDING_VOLUME` geometry fidelity.
+Machine body component meshes (column, saddle, table surface, spindle housing) are not
+in the catalog. Machine component collision (SPINDLE_HEAD_PART, TABLE_TOOL, etc.) returns
+`NOT_VERIFIABLE` for all default catalog machines. Users providing custom `MachineComponentGeometry`
+objects can enable component collision; this is not automated.  
+`MACHINE_GEOMETRY_FIDELITY=BOUNDING_VOLUME (default) · COMPONENT_COLLISION=NOT_VERIFIABLE`
+
+**KL-46 — THREE_PLUS_TWO_VERIFICATION_READY=PARTIAL**  
+Multi-segment indexed paths are supported in the motion verifier. Full re-index motion
+simulation (safe retract path, index-at-speed, in-position dwell) requires a 4-axis
+machine catalog entry with a verified index path in the test suite. Currently
+`THREE_PLUS_TWO_TEST=NOT_VERIFIABLE` because no such machine+path combination is
+exercised. Impact: 3+2 paths are kinematically checked (axis limits, singularity)
+but re-index motion fidelity is not demonstrated end-to-end.  
+`THREE_PLUS_TWO_VERIFICATION_READY=PARTIAL · RE_INDEX_MOTION_FIDELITY=NOT_DEMONSTRATED`

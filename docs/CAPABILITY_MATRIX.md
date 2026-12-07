@@ -1,5 +1,5 @@
 # MachiningPro AI — Capability Matrix
-Version: 1.0.0-beta.7 | Date: 2026-11-30
+Version: 1.0.0-beta.9 | Date: 2026-12-07
 
 | Capability | Status | Notes |
 |------------|--------|-------|
@@ -41,13 +41,30 @@ Version: 1.0.0-beta.7 | Date: 2026-11-30
 | Beta6 Report Snapshot (09a/09b/09c) | BETA_READY | Tool geometry + stock volume + digital twin sections in Auto CAM report |
 | B-Rep Volume (HIGH_FIDELITY) | BETA_READY | BREP_SOLID_VOLUME via OCC getMass; ≤3.2e-15 relative error on analytic primitives |
 | Quality Modes (FAST/BALANCED/HIGH_FIDELITY) | BETA_READY | Algorithm differentiation enforced; QUALITY_MODE_PROVENANCE=CATALOG_PARAMETRIC on all results |
-| Machine Digital Twin | BETA_READY | PARTIAL fidelity; TOOL_ONLY motion; KL-31 (no body mesh); KL-29 (singularity=NOT_IMPLEMENTED) |
-| Axis Limit Verification | BETA_READY | Linear + rotary (A); 18/28 linear limits, 5/28 rotary; B/C deferred (KL-30) |
-| Kinematic Overtravel Detection | BETA_READY | AxisViolation(axis, command_value, limit_min, limit_max, excess); Cases A/B/C validated |
-| Machine Collision (7 types) | BETA_READY | HEAD_PART/STOCK/FIXTURE + SPINDLE_PART/FIXTURE + TABLE_TOOL/HOLDER; NOT_VERIFIABLE without body mesh |
-| Tool Geometry (PARAMETRIC_BREP) | BETA_READY | Catalog-parametric BREP in HIGH_FIDELITY mode; KL-27 (no customer STEP) |
-| Holder Geometry (PARAMETRIC_BREP) | BETA_READY | Catalog-parametric in HIGH_FIDELITY; SIMPLIFIED_CYLINDER in FAST/BALANCED |
-| Tool-Holder Assembly | BETA_READY | stickout_mm + gauge_length_mm; assembly collision FAST=NO, BALANCED=SIMPLIFIED, HF=BREP |
+| Machine Digital Twin (beta.9) | BETA_READY | create_machine_digital_twin(); 7 topologies; fidelity classified; KL-45 (BOUNDING_VOLUME default) |
+| Kinematic Chain (beta.9) | BETA_READY | XYZ/XYZ_A/XYZ_B/XYZ_C/XYZ_AC/XYZ_BC/XYZ_AB/UNKNOWN; FK all 7; IK PARTIAL |
+| Forward Kinematics (beta.9) | BETA_READY | All 7 topologies; UNKNOWN → NOT_VERIFIABLE fail-closed |
+| Inverse Kinematics (beta.9) | PARTIAL | 3-axis=SOLVED; 4-axis B=SOLVED; 4-axis A/C=PARTIAL; 5-axis=PARTIAL |
+| Singularity Detection (beta.9) | BETA_READY | XYZ_BC/XYZ_AC/XYZ_AB supported; UNKNOWN → NOT_VERIFIABLE; KL-29 RESOLVED |
+| Kinematic Continuity (beta.9) | BETA_READY | ROTARY_JUMP_COUNT + MAX_ROTARY_JUMP_DEG + IK_BRANCH_CHANGE_COUNT |
+| Rotary Axis Limits (beta.9) | BETA_READY | Per-axis: VALUE/LIMIT_MIN/LIMIT_MAX/EXCESS/SOURCE; KL-30 RESOLVED for A/B; C deferred |
+| Tool Assembly Geometry (beta.9) | BETA_READY | TOTAL_ASSEMBLY_LENGTH + MAX_ASSEMBLY_DIAMETER + GAUGE_LENGTH from holder catalog |
+| Collision Pair Matrix (beta.9) | BETA_READY | 15+ pairs AABB; fixture missing→NOT_PERFORMED; machine missing→NOT_VERIFIABLE; KL-45 |
+| Multi-Axis Verification (beta.9) | BETA_READY | run_multi_axis_verification(); motion+envelope+collision+singularity+continuity orchestrator |
+| Machine Envelope (beta.9) | BETA_READY | check_machine_envelope(); catalog travel bounds; KL-24 (static catalog) |
+| 3+2 Indexed Verification (beta.9) | PARTIAL | Multi-segment paths verified; re-index motion fidelity not demonstrated; KL-46 |
+| Simultaneous 5-axis (beta.9) | NO | IK PARTIAL; no demonstrated path; FULL_5AXIS_PRODUCTION_VERIFICATION=NO; KL-42 |
+| Machine Motion Playback (beta.9) | NO | Summary only; 3D axis playback deferred; KL-43 |
+| Digital Twin Viewer (beta.9) | PARTIAL | Full Auto UI panel (mav_* fields + collision matrix); 3D workspace rendering deferred; KL-44 |
+| Full Auto MAV Integration (beta.9) | BETA_READY | S17_KINEMATICS_VERIFICATION; 28 mav_* fields in FullAnalysisResult |
+| Production Readiness Gate (beta.9) | BETA_READY | 208 checks; 60s cache; store health; env-aware CA-01; startup gate JSON log |
+| Machine Digital Twin (beta.6) | SUPERSEDED | Replaced by beta.9 canonical machine_digital_twin.py |
+| Axis Limit Verification | BETA_READY | Linear + rotary (A/B); SUPERSEDED by beta.9 kinematic chain (see above) |
+| Kinematic Overtravel Detection | BETA_READY | AxisViolation(axis, command_value, limit_min, limit_max, excess) |
+| Machine Collision (7 types) | BETA_READY | SUPERSEDED by beta.9 15-pair matrix; NOT_VERIFIABLE without body mesh (KL-45) |
+| Tool Geometry (PARAMETRIC_BREP) | BETA_READY | Catalog-parametric BREP; KL-27 (no customer STEP) |
+| Holder Geometry (PARAMETRIC_BREP) | BETA_READY | Canonical holder model (beta.9); gauge_length from catalog; KL-21 RESOLVED |
+| Tool-Holder Assembly | BETA_READY | SUPERSEDED by beta.9 build_tool_assembly() with TOTAL_ASSEMBLY_LENGTH |
 | Auto CAM Plan Persistence (beta6) | BETA_READY | Beta6Snapshot survives restart; _SAFETY_INVARIANTS re-enforced on every _deserialise() |
 | State Immutability | BETA_READY | Reload/report/simulation never promotes engineering approval |
 | NC Renderer (IR → G-code) | ENGINEERING_PREVIEW | render_nc_program(); X/Y/Z only; KL-33 (no 5-axis A/B/C); KL-34 (not machine-certified); work_offset from profile |
@@ -57,7 +74,7 @@ Version: 1.0.0-beta.7 | Date: 2026-11-30
 | NC Visualization | PARTIAL | TEXT_ONLY (frontend); NC_3D_OVERLAY_READY=PARTIAL (backend model only); KL-37 KL-38 |
 | NC 3D Path Reconstruction | ENGINEERING_PREVIEW | backend/nc/reconstruct.py; ParsedNCMotion→ReconstructedNCSegment; IJK arc center EXACT; ARC_FALLBACK_TO_CHORD=NO; R-format skipped |
 | NC Modal State Parser | ENGINEERING_PREVIEW | backend/nc/parser.py; G0/G1/G2/G3+G17/18/19+G20/21+G90/91+G54-G59+T+M6+F; UNKNOWN_INITIAL_POSITION_GUESSED=NO |
-| CAM/NC Alignment Diff | ENGINEERING_PREVIEW | backend/nc/diff.py; endpoint-to-endpoint; position/feed/tool/WCS/motion-type/arc mismatch; POSITION_TOLERANCE=0.01mm; KL-35 |
+| CAM/NC Alignment Diff | ENGINEERING_PREVIEW | backend/nc/diff.py; 9 diff types: position/feed/tool/WCS/motion-type/arc/spindle/coolant/count-mismatch; POSITION_TOLERANCE=0.01mm; KL-35 |
 | Full Auto Analysis (25-stage) | ENGINEERING_PREVIEW | POST /api/full-analysis/run; NC text download; engineer gate; S25=NOT_PERFORMED; FULL_AUTO_ANALYSIS_CAN_APPROVE_PRODUCTION=NO |
 | Full Auto Analysis Persistence | ENGINEERING_PREVIEW | SQLite (data/full_analysis_results.db); safety invariants re-enforced on reload; never promotes to production |
 | Stage Dependency Model | ENGINEERING_PREVIEW | fail-closed cascade; missing data → NOT_PERFORMED/BLOCKED (never PASS); docs/full_analysis/STAGE_DEPENDENCY_MODEL.md |
