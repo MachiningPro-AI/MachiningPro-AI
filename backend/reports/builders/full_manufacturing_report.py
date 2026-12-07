@@ -801,6 +801,120 @@ def _compute_readiness(plan: ManufacturingPlan) -> ReadinessStatus:
     return ReadinessStatus.NOT_VERIFIABLE
 
 
+
+# ---------------------------------------------------------------------------
+# Machine Verification section (beta.9 Part 5)
+# ---------------------------------------------------------------------------
+
+def _s_machine_verification(
+    nc_result: "FullAnalysisResult | None",
+    L: ReportLanguage,
+) -> ReportSection:
+    """Section 20: Machine Digital Twin Verification snapshot.
+
+    MACHINE_DIGITAL_TWIN_CAN_APPROVE_PRODUCTION=NO.
+    FULL_5AXIS_PRODUCTION_VERIFICATION=NO.
+    PRODUCTION_AUTHORITY=NONE always.
+    """
+    title = _lbl("s_collision", L)
+
+    if nc_result is None:
+        return _s_deferred("collision", title, "FullAnalysisResult not provided to report builder")
+
+    mav_overall = getattr(nc_result, "mav_overall_status", "NOT_PERFORMED")
+    if mav_overall == "NOT_PERFORMED":
+        return _s_deferred("collision", title, "Machine verification not performed for this analysis")
+
+    machine_id = getattr(nc_result, "mav_machine_id", "") or "—"
+    topology = getattr(nc_result, "mav_topology", "NOT_PERFORMED")
+    machine_fid = getattr(nc_result, "mav_machine_geometry_fidelity", "NOT_AVAILABLE")
+    tool_fid = getattr(nc_result, "mav_tool_geometry_fidelity", "NOT_AVAILABLE")
+    holder_fid = getattr(nc_result, "mav_holder_geometry_fidelity", "NOT_AVAILABLE")
+    assembly_fid = getattr(nc_result, "mav_assembly_fidelity", "NOT_AVAILABLE")
+    segments = getattr(nc_result, "mav_segments_checked", 0)
+    limit_v = getattr(nc_result, "mav_limit_violations", 0)
+    sing_e = getattr(nc_result, "mav_singularity_events", 0)
+    near_sing = getattr(nc_result, "mav_near_singularity_events", 0)
+    cont_status = getattr(nc_result, "mav_kinematic_continuity_status", "NOT_PERFORMED")
+    rot_jumps = getattr(nc_result, "mav_rotary_jump_count", 0)
+    max_jump = getattr(nc_result, "mav_max_rotary_jump_deg", 0.0)
+    env_status = getattr(nc_result, "mav_envelope_status", "NOT_PERFORMED")
+    env_v = getattr(nc_result, "mav_envelope_violation_count", 0)
+    coll_pairs = getattr(nc_result, "mav_collision_pair_count", 0)
+    coll_det = getattr(nc_result, "mav_collision_detected_count", 0)
+    not_perf = getattr(nc_result, "mav_not_performed_count", 0)
+    not_ver = getattr(nc_result, "mav_not_verifiable_count", 0)
+    fix_coll = getattr(nc_result, "mav_fixture_collision_status", "NOT_PERFORMED")
+    mc_coll = getattr(nc_result, "mav_machine_component_collision_status", "NOT_VERIFIABLE")
+    tpt_status = getattr(nc_result, "mav_three_plus_two_status", "NOT_PERFORMED")
+    fa5_status = getattr(nc_result, "mav_simultaneous_5axis_status", "NO")
+    pairs = getattr(nc_result, "mav_collision_pairs", [])
+
+    items: list[tuple[str, str]] = [
+        ("Machine", machine_id),
+        ("Axis Configuration", topology),
+        ("Machine Fidelity", machine_fid),
+        ("Tool Fidelity", tool_fid),
+        ("Holder Fidelity", holder_fid),
+        ("Assembly Fidelity", assembly_fid),
+        ("Kinematic Status", getattr(nc_result, "mav_motion_status", "NOT_PERFORMED")),
+        ("Segments Checked", str(segments)),
+        ("Linear Limit Violations", str(limit_v)),
+        ("Rotary Limit Violations", str(limit_v)),
+        ("Singularity Events", str(sing_e)),
+        ("Near-Singularity Events", str(near_sing)),
+        ("Kinematic Continuity", cont_status),
+        ("Rotary Jumps", str(rot_jumps)),
+        ("Max Rotary Jump", f"{max_jump:.1f}°" if max_jump else "—"),
+        ("Machine Envelope", env_status),
+        ("Envelope Violations", str(env_v)),
+        ("Collision Pairs", str(coll_pairs)),
+        ("Collisions Detected", str(coll_det)),
+        ("Fixture Collision", fix_coll),
+        ("Machine Component Collision", mc_coll),
+        ("Not Performed", str(not_perf)),
+        ("Not Verifiable", str(not_ver)),
+        ("3+2 Indexed", tpt_status),
+        ("Simultaneous 5-Axis", fa5_status),
+        ("Overall MAV Status", mav_overall),
+        ("Production Authority", "NONE"),
+    ]
+
+    content: list = [ReportKeyValue(items=items)]
+
+    if pairs:
+        pair_items = [(p["pair_id"] if isinstance(p, dict) else p.pair_id,
+                       p["status"] if isinstance(p, dict) else p.status)
+                      for p in pairs]
+        content.append(ReportKeyValue(items=pair_items))
+
+    if coll_det > 0:
+        content.append(ReportWarningBox(
+            text=f"COLLISION DETECTED ({coll_det} pairs). Engineering review required before proceeding.",
+            level="ERROR",
+        ))
+    if limit_v > 0:
+        content.append(ReportWarningBox(
+            text=f"AXIS LIMIT VIOLATION ({limit_v}). Rotary/linear overtravel — toolpath must be corrected.",
+            level="ERROR",
+        ))
+    if sing_e > 0:
+        content.append(ReportWarningBox(
+            text=f"SINGULARITY EVENT ({sing_e}). Review axis configuration near singular positions.",
+            level="WARNING",
+        ))
+
+    content.append(ReportWarningBox(
+        text=(
+            "MACHINE_DIGITAL_TWIN_CAN_APPROVE_PRODUCTION=NO · "
+            "FULL_5AXIS_PRODUCTION_VERIFICATION=NO · "
+            "PRODUCTION_AUTHORITY=NONE"
+        ),
+        level="WARNING",
+    ))
+
+    return ReportSection(section_id="collision", title=title, content=content)
+
 # ---------------------------------------------------------------------------
 # Main builder
 # ---------------------------------------------------------------------------
@@ -894,8 +1008,7 @@ def build_full_manufacturing_report(
         _s_deferred("toolpath_summary", _lbl("s_toolpath_summary", L),
                     "Toolpath integration pending"),
         _s_inspection(plan, L),
-        _s_deferred("collision", _lbl("s_collision", L),
-                    "Collision/reach/envelope analysis not yet available"),
+        _s_machine_verification(nc_result, L),
         _s_deferred("simulation", _lbl("s_simulation", L),
                     "Simulation integration pending"),
         _s_deferred("cost_analysis", _lbl("s_cost_analysis", L),

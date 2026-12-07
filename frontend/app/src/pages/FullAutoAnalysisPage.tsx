@@ -70,6 +70,36 @@ interface FullAnalysisResult {
   full_auto_analysis_can_dispatch_cnc: boolean
   nc_program_can_dispatch_cnc: boolean
   is_engineering_preview: boolean
+  // Multi-Axis Verification (beta.9 Part 3/4/5)
+  mav_topology: string
+  mav_machine_id: string
+  mav_machine_geometry_fidelity: string
+  mav_tool_geometry_fidelity: string
+  mav_holder_geometry_fidelity: string
+  mav_assembly_fidelity: string
+  mav_segments_checked: number
+  mav_motion_status: string
+  mav_limit_violations: number
+  mav_singularity_events: number
+  mav_near_singularity_events: number
+  mav_kinematic_continuity_status: string
+  mav_rotary_jump_count: number
+  mav_max_rotary_jump_deg: number
+  mav_ik_branch_change_count: number
+  mav_envelope_status: string
+  mav_envelope_violation_count: number
+  mav_collision_pair_count: number
+  mav_collision_detected_count: number
+  mav_not_performed_count: number
+  mav_not_verifiable_count: number
+  mav_fixture_collision_status: string
+  mav_machine_component_collision_status: string
+  mav_collision_pairs: Array<{pair_id: string; component_a: string; component_b: string; status: string; min_clearance_mm: number | null; collision_count: number; geometry_fidelity: string}>
+  mav_overall_status: string
+  mav_production_authority: string
+  mav_three_plus_two_status: string
+  mav_simultaneous_5axis_status: string
+  real_machine_write_enabled: boolean
 }
 
 // ============================================================================
@@ -459,6 +489,125 @@ export default function FullAutoAnalysisPage() {
             </div>
           )}
 
+
+          {/* Machine Digital Twin Verification (beta.9 Part 5) — Phase K */}
+          {result.mav_overall_status && result.mav_overall_status !== 'NOT_PERFORMED' && (
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <h3 className="text-sm font-semibold mb-1">
+                Machine Verification — beta.9
+                <span className="ml-2 text-xs font-normal text-gray-400">
+                  MACHINE_DIGITAL_TWIN_CAN_APPROVE_PRODUCTION=NO · PRODUCTION_AUTHORITY=NONE
+                </span>
+              </h3>
+              <div className="mb-3 flex flex-wrap gap-2 text-xs">
+                <span className="bg-gray-100 border border-gray-300 rounded px-2 py-0.5 font-mono">
+                  {result.mav_machine_id || '—'}
+                </span>
+                <span className="bg-gray-100 border border-gray-300 rounded px-2 py-0.5">
+                  {result.mav_topology}
+                </span>
+                <span className="bg-gray-100 border border-gray-300 rounded px-2 py-0.5">
+                  MACHINE_FIDELITY: {result.mav_machine_geometry_fidelity}
+                </span>
+                <span className="bg-gray-100 border border-gray-300 rounded px-2 py-0.5">
+                  TOOL_FIDELITY: {result.mav_tool_geometry_fidelity}
+                </span>
+                <span className="bg-gray-100 border border-gray-300 rounded px-2 py-0.5">
+                  HOLDER_FIDELITY: {result.mav_holder_geometry_fidelity}
+                </span>
+                <span className="bg-gray-100 border border-gray-300 rounded px-2 py-0.5">
+                  ASSEMBLY: {result.mav_assembly_fidelity}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-3 mb-3">
+                {([
+                  ['Overall', result.mav_overall_status],
+                  ['Motion', result.mav_motion_status],
+                  ['Envelope', result.mav_envelope_status],
+                  ['Continuity', result.mav_kinematic_continuity_status],
+                  ['Fixture Collision', result.mav_fixture_collision_status],
+                  ['Machine Collision', result.mav_machine_component_collision_status],
+                  ['3+2', result.mav_three_plus_two_status],
+                  ['Simultaneous 5-Axis', result.mav_simultaneous_5axis_status],
+                ] as [string, string][]).map(([label, val]) => (
+                  <div key={label} className="flex justify-between border-b border-gray-100 py-0.5">
+                    <span className="text-gray-500">{label}</span>
+                    <NcStatusBadge status={val ?? 'NOT_PERFORMED'} />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-4 mb-3">
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Segments</span>
+                  <span className="font-mono">{result.mav_segments_checked}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Limit Violations</span>
+                  <span className={"font-mono " + (result.mav_limit_violations > 0 ? 'text-red-700' : '')}>{result.mav_limit_violations}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Singularity Events</span>
+                  <span className={"font-mono " + (result.mav_singularity_events > 0 ? 'text-orange-700' : '')}>{result.mav_singularity_events}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Rotary Jumps</span>
+                  <span className={"font-mono " + (result.mav_rotary_jump_count > 0 ? 'text-orange-700' : '')}>{result.mav_rotary_jump_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Collision Pairs</span>
+                  <span className="font-mono">{result.mav_collision_pair_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Collisions</span>
+                  <span className={"font-mono " + (result.mav_collision_detected_count > 0 ? 'text-red-700' : '')}>{result.mav_collision_detected_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Not Performed</span>
+                  <span className="font-mono text-gray-400">{result.mav_not_performed_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Not Verifiable</span>
+                  <span className="font-mono text-gray-400">{result.mav_not_verifiable_count}</span>
+                </div>
+                {result.mav_envelope_violation_count > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Envelope Violations</span>
+                    <span className="font-mono text-red-700">{result.mav_envelope_violation_count}</span>
+                  </div>
+                )}
+                {result.mav_max_rotary_jump_deg > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Max Rotary Jump</span>
+                    <span className="font-mono">{result.mav_max_rotary_jump_deg.toFixed(1)}°</span>
+                  </div>
+                )}
+              </div>
+
+              {result.mav_collision_pairs && result.mav_collision_pairs.length > 0 && (
+                <div>
+                  <div className="text-xs font-medium text-gray-600 mb-1">Collision Pair Matrix</div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs sm:grid-cols-3">
+                    {result.mav_collision_pairs.map(pair => (
+                      <div key={pair.pair_id} className="flex justify-between border-b border-gray-100 py-0.5">
+                        <span className="text-gray-500 font-mono text-[10px]">{pair.pair_id}</span>
+                        <span className={
+                          pair.status === 'COLLISION' || pair.status === 'PARTIAL' ? 'text-red-700 font-semibold text-[10px]' :
+                          pair.status === 'PASS' ? 'text-green-700 text-[10px]' :
+                          'text-gray-400 text-[10px]'
+                        }>{pair.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-2 text-[10px] text-gray-400">
+                FULL_5AXIS_PRODUCTION_VERIFICATION=NO · REAL_MACHINE_WRITE_ENABLED={String(result.real_machine_write_enabled ?? false).toUpperCase()}
+              </div>
+            </div>
+          )}
           {/* NC Verification status (beta.8 Part 3) */}
           {result.nc_overall_status && result.nc_overall_status !== 'NOT_PERFORMED' && (
             <div className="bg-white border border-gray-200 rounded-lg p-4">

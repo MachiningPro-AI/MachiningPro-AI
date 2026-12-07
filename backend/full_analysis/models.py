@@ -145,6 +145,35 @@ class FullAnalysisResult:
     nc_cam_overlay_segments: list[dict] = field(default_factory=list)
     blockers: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # Multi-Axis Verification (beta.9 Part 3/4/5)
+    mav_topology: str = "NOT_PERFORMED"
+    mav_machine_id: str = ""
+    mav_machine_geometry_fidelity: str = "NOT_AVAILABLE"
+    mav_tool_geometry_fidelity: str = "NOT_AVAILABLE"
+    mav_holder_geometry_fidelity: str = "NOT_AVAILABLE"
+    mav_assembly_fidelity: str = "NOT_AVAILABLE"
+    mav_segments_checked: int = 0
+    mav_motion_status: str = "NOT_PERFORMED"
+    mav_limit_violations: int = 0
+    mav_singularity_events: int = 0
+    mav_near_singularity_events: int = 0
+    mav_kinematic_continuity_status: str = "NOT_PERFORMED"
+    mav_rotary_jump_count: int = 0
+    mav_max_rotary_jump_deg: float = 0.0
+    mav_ik_branch_change_count: int = 0
+    mav_envelope_status: str = "NOT_PERFORMED"
+    mav_envelope_violation_count: int = 0
+    mav_collision_pair_count: int = 0
+    mav_collision_detected_count: int = 0
+    mav_not_performed_count: int = 0
+    mav_not_verifiable_count: int = 0
+    mav_fixture_collision_status: str = "NOT_PERFORMED"
+    mav_machine_component_collision_status: str = "NOT_VERIFIABLE"
+    mav_collision_pairs: list[dict] = field(default_factory=list)
+    mav_overall_status: str = "NOT_PERFORMED"
+    mav_production_authority: str = "NONE"
+    mav_three_plus_two_status: str = "NOT_PERFORMED"
+    mav_simultaneous_5axis_status: str = "NO"
     # Safety invariants — hardcoded, never overridable
     full_auto_analysis_can_approve_production: bool = False
     full_auto_analysis_can_release_production: bool = False

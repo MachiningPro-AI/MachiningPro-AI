@@ -520,6 +520,9 @@ def run_full_analysis(request: FullAnalysisRequest) -> FullAnalysisResult:  # no
     if nc_text and nc_program is not None:
         _run_nc_reconstruction_pipeline(result, nc_text, nc_program, ac_plan)
 
+    # Multi-axis verification (beta.9 Part 3/4/5)
+    _run_multi_axis_verification_stage(result, fa_stages, ac_plan)
+
     _finish(result, fa_stages, t_total)
     _ensure_safety(result)
     return result
@@ -669,6 +672,233 @@ def _run_nc_reconstruction_pipeline(
         result.nc_overall_status = "PARTIAL"
     else:
         result.nc_overall_status = "NOT_PERFORMED"
+
+
+
+def _run_multi_axis_verification_stage(
+    result: FullAnalysisResult,
+    fa_stages: dict,
+    ac_plan: Any,
+) -> None:
+    """Integrate Part 3/4 multi-axis verification into full analysis S17.
+
+    Builds MachineDigitalTwin, ToolAssembly, StockModel, and
+    MachineMotionSegments from the AutoCAM plan, then runs the full
+    multi-axis verification workflow.
+
+    Fail-closed: any exception → NOT_PERFORMED; never raises.
+    DUPLICATE_ENGINE_CREATED=NO — calls run_multi_axis_verification directly.
+    """
+    t0 = _now_ms()
+    try:
+        from backend.verification.kinematic_chain import KinematicTopology  # noqa: PLC0415
+        from backend.verification.machine_digital_twin import (  # noqa: PLC0415
+            create_machine_digital_twin,
+        )
+        from backend.verification.machine_motion import MachineMotionSegment  # noqa: PLC0415
+        from backend.verification.multi_axis_verification import (  # noqa: PLC0415
+            MultiAxisVerificationInput,
+            run_multi_axis_verification,
+        )
+        from backend.verification.stock import StockModel, StockShape  # noqa: PLC0415
+        from backend.verification.tool_assembly import (  # noqa: PLC0415
+            build_tool_assembly,
+            summarize_cutter_geometry,
+            summarize_holder_geometry,
+        )
+
+        m = ac_plan.machine if ac_plan else None
+
+        # --- Machine digital twin ----------------------------------------
+        machine_twin = None
+        if m and m.machine_id:
+            machine_twin = create_machine_digital_twin(
+                machine_id=m.machine_id,
+                manufacturer=m.manufacturer or "",
+                model=m.model or m.machine_id,
+                axis_count=3,
+                topology=KinematicTopology.XYZ,
+                travel_x_mm=m.x_travel_mm,
+                travel_y_mm=m.y_travel_mm,
+                travel_z_mm=m.z_travel_mm,
+                spindle_max_rpm=m.spindle_max_rpm,
+                test_only=False,
+            )
+
+        # --- Tool assembly -----------------------------------------------
+        tool_assembly = None
+        if ac_plan and ac_plan.operations:
+            op0 = ac_plan.operations[0]
+            t_res = op0.tool
+            if t_res and t_res.tool_diameter_mm:
+                diam = t_res.tool_diameter_mm
+                cutter = summarize_cutter_geometry(
+                    t_res.tool_id or "UNKNOWN",
+                    cutting_diameter_mm=diam,
+                    shank_diameter_mm=diam,
+                    overall_length_mm=max(diam * 8, 60.0),
+                    flute_length_mm=t_res.cutting_length_mm,
+                    test_only=False,
+                )
+                holder = summarize_holder_geometry(
+                    "CATALOG_HOLDER",
+                    gauge_length_mm=63.0,
+                    nose_diameter_mm=max(diam * 2, 32.0),
+                    body_diameter_mm=63.0,
+                    test_only=False,
+                )
+                tool_assembly = build_tool_assembly(cutter, holder, test_only=False)
+
+        # --- Stock -------------------------------------------------------
+        stock: StockModel | None = None
+        if ac_plan and ac_plan.machine and m and m.x_travel_mm:
+            # Use request stock bbox if available via ac_plan
+            pass
+        # Build stock from toolpath bounding box when no explicit stock
+        toolpath_pts: list[float] = []
+        for grp in (ac_plan.toolpath_groups if ac_plan else []):
+            toolpath_pts.extend(grp.points)
+        if toolpath_pts:
+            xs = toolpath_pts[0::3]
+            ys = toolpath_pts[1::3]
+            zs = toolpath_pts[2::3]
+            pad = 10.0
+            stock = StockModel(
+                shape=StockShape.BOX,
+                min_x_mm=min(xs) - pad, min_y_mm=min(ys) - pad,
+                min_z_mm=min(zs) - pad,
+                max_x_mm=max(xs) + pad, max_y_mm=max(ys) + pad,
+                max_z_mm=max(zs) + pad,
+            )
+
+        # --- Motion segments ---------------------------------------------
+        motion_segments: list[MachineMotionSegment] = []
+        for gi, grp in enumerate(ac_plan.toolpath_groups if ac_plan else []):
+            pts = grp.points
+            mt = getattr(grp, "motion_type", "LINEAR")
+            i = 0
+            si = 0
+            while i + 2 < len(pts):
+                motion_segments.append(MachineMotionSegment(
+                    segment_id=f"G{gi}S{si}",
+                    axis_states={"X": pts[i], "Y": pts[i + 1], "Z": pts[i + 2]},
+                    motion_type=mt,
+                ))
+                i += 3
+                si += 1
+
+        # --- Part bbox from toolpath -------------------------------------
+        part_bbox_mm = None
+        if toolpath_pts:
+            part_bbox_mm = (
+                min(xs), min(ys), min(zs),
+                max(xs), max(ys), max(zs),
+            )
+
+        mav_inp = MultiAxisVerificationInput(
+            machine_twin=machine_twin,
+            tool_assembly=tool_assembly,
+            stock=stock,
+            part_bbox_mm=part_bbox_mm,
+            motion_segments=motion_segments,
+        )
+
+        mav_result = run_multi_axis_verification(mav_inp)
+        s = mav_result.summary
+
+        # Populate result fields
+        if s:
+            result.mav_topology = s.topology
+            result.mav_machine_id = s.machine_id
+            result.mav_machine_geometry_fidelity = s.machine_geometry_fidelity
+            result.mav_tool_geometry_fidelity = s.tool_geometry_fidelity
+            result.mav_holder_geometry_fidelity = s.holder_geometry_fidelity
+            result.mav_assembly_fidelity = s.assembly_fidelity
+            result.mav_segments_checked = s.segments_checked
+            result.mav_limit_violations = s.limit_violations
+            result.mav_singularity_events = s.singularity_events
+            result.mav_near_singularity_events = s.near_singularity_events
+            result.mav_kinematic_continuity_status = s.kinematic_continuity_status
+            result.mav_rotary_jump_count = s.rotary_jump_count
+            result.mav_max_rotary_jump_deg = s.max_rotary_jump_deg
+            result.mav_ik_branch_change_count = s.ik_branch_change_count
+            result.mav_envelope_status = s.envelope_status
+            result.mav_envelope_violation_count = s.envelope_violation_count
+            result.mav_collision_pair_count = s.collision_pair_count
+            result.mav_collision_detected_count = s.collision_detected_count
+            result.mav_not_performed_count = s.not_performed_count
+            result.mav_not_verifiable_count = s.not_verifiable_count
+            result.mav_fixture_collision_status = s.fixture_collision_status
+            result.mav_machine_component_collision_status = s.machine_component_collision_status
+            result.mav_overall_status = s.overall_status
+            result.mav_production_authority = s.production_authority
+
+        # Serialize collision pairs
+        if mav_result.collision_matrix:
+            result.mav_collision_pairs = [
+                {
+                    "pair_id": pr.pair_id,
+                    "component_a": pr.component_a,
+                    "component_b": pr.component_b,
+                    "status": pr.status,
+                    "min_clearance_mm": pr.min_clearance_mm,
+                    "collision_count": pr.collision_count,
+                    "geometry_fidelity": pr.geometry_fidelity,
+                    "method": pr.method,
+                    "reason": pr.reason,
+                }
+                for pr in mav_result.collision_matrix.pairs.values()
+            ]
+
+        # 3+2 and 5-axis audit
+        result.mav_three_plus_two_status = "NOT_VERIFIABLE"
+        result.mav_simultaneous_5axis_status = "NO"
+
+        # Determine S17 stage status from MAV overall status
+        mav_stage_status_map = {
+            "PASS": "PASS",
+            "PASS_WITH_NOT_VERIFIABLE": "PARTIAL",
+            "PASS_WITH_NOT_PERFORMED": "PARTIAL",
+            "NOT_VERIFIABLE": "NOT_VERIFIABLE",
+            "NOT_PERFORMED": "NOT_PERFORMED",
+            "FAIL": "FAIL",
+            "PARTIAL": "PARTIAL",
+        }
+        from backend.full_analysis.models import FullAnalysisStage, StageStatus  # noqa: PLC0415
+        mav_status_str = (
+            mav_result.summary.overall_status
+            if mav_result.summary else "NOT_PERFORMED"
+        )
+        fa_mav_status = mav_stage_status_map.get(mav_status_str, "NOT_PERFORMED")
+        fa_stages[FullAnalysisStage.S17_KINEMATICS_VERIFICATION] = _stage(
+            FullAnalysisStage.S17_KINEMATICS_VERIFICATION,
+            StageStatus(fa_mav_status),
+            duration_ms=_now_ms() - t0,
+            outputs={
+                "mav_topology": result.mav_topology,
+                "mav_machine_id": result.mav_machine_id,
+                "mav_overall_status": result.mav_overall_status,
+                "mav_segments_checked": result.mav_segments_checked,
+                "mav_collision_pair_count": result.mav_collision_pair_count,
+                "mav_collision_detected_count": result.mav_collision_detected_count,
+                "mav_envelope_status": result.mav_envelope_status,
+                "mav_production_authority": "NONE",
+                "full_5axis_production_verification": False,
+                "machine_digital_twin_can_approve_production": False,
+            },
+            method="run_multi_axis_verification",
+            provenance="backend.verification.multi_axis_verification",
+        )
+
+    except Exception as exc:
+        from backend.full_analysis.models import FullAnalysisStage, StageStatus  # noqa: PLC0415
+        fa_stages[FullAnalysisStage.S17_KINEMATICS_VERIFICATION] = _stage(
+            FullAnalysisStage.S17_KINEMATICS_VERIFICATION,
+            StageStatus.NOT_PERFORMED,
+            duration_ms=_now_ms() - t0,
+            warnings=[f"MAV integration exception: {exc}"],
+            method="run_multi_axis_verification",
+        )
 
 
 def _get_axis_limits_from_plan(ac_plan: Any) -> list:
