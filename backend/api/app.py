@@ -67,6 +67,7 @@ from .workspace_cam import router as workspace_cam_router
 from .workspace_simulation import router as workspace_simulation_router
 from ..autocam.api import router as autocam_router
 from .full_analysis import router as full_analysis_router
+from .production_readiness import router as production_readiness_router
 
 configure_logging(os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
@@ -77,7 +78,7 @@ class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
 
-app = FastAPI(title="MachiningPro AI", version="1.0.0-beta.2")
+app = FastAPI(title="MachiningPro AI", version="1.0.0-beta.9")
 
 # Security headers — X-Content-Type-Options, X-Frame-Options, CSP, HSTS(HTTPS only)
 app.add_middleware(SecurityHeadersMiddleware)
@@ -135,6 +136,7 @@ app.include_router(workspace_cam_router)
 app.include_router(workspace_simulation_router)
 app.include_router(autocam_router)
 app.include_router(full_analysis_router)
+app.include_router(production_readiness_router)
 
 
 # ---------------------------------------------------------------------------
