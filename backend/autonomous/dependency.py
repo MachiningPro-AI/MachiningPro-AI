@@ -152,7 +152,10 @@ STAGE_DEPENDENCY_GRAPH: dict[AutonomousStage, StageDependencySpec] = {
                     AutonomousStage.S09_TOOL_SELECTION),
         outputs=("cam_plan", "toolpath_groups"),
         failure_modes=("autocam_blocked", "toolpath_generation_failed"),
-        stale_when_changed=("operation_plan", "tool_assignments", "machine_selection"),
+        stale_when_changed=(
+            "operation_plan", "tool_assignments", "machine_selection",
+            "cutting_parameters",
+        ),
     ),
     AutonomousStage.S14_SIMULATION: StageDependencySpec(
         stage=AutonomousStage.S14_SIMULATION,

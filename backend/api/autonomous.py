@@ -5,8 +5,14 @@ POST /api/autonomous/run
 GET  /api/autonomous/
 GET  /api/autonomous/{request_id}
 POST /api/autonomous/{request_id}/override
+POST /api/autonomous/{request_id}/recompute
+GET  /api/autonomous/{request_id}/nc-text
+GET  /api/autonomous/{request_id}/decision-package
+POST /api/autonomous/{request_id}/review
+GET  /api/autonomous/{request_id}/export/{fmt}
 
 AUTONOMOUS_WORKFLOW_CAN_APPROVE_PRODUCTION=NO
+ENGINEERING_OVERRIDE_CAN_APPROVE_PRODUCTION=NO
 NC_PROGRAM_CAN_DISPATCH_CNC=NO
 REAL_MACHINE_WRITE_ENABLED=NO
 """
@@ -61,6 +67,21 @@ def _result_to_dict(result: object) -> dict:
     return {}
 
 
+def _persist_result(request_id: str, result: dict) -> None:
+    """Persist an updated result dict back to the SQLite store."""
+    import json
+    import sqlite3
+    from pathlib import Path
+    db_path = Path("data/autonomous_workflows.db")
+    if db_path.exists():
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.execute(
+                "UPDATE autonomous_workflow_results SET result_json = ? "
+                "WHERE request_id = ?",
+                (json.dumps(result), request_id),
+            )
+
+
 @router.post("/run")
 def run_workflow(body: AutonomousRunRequest):
     req = AutonomousWorkflowRequest(
@@ -95,71 +116,145 @@ def get_workflow(request_id: str):
 
 @router.post("/{request_id}/override")
 def apply_override(request_id: str, body: OverrideRequest):
-    """
-    Record an engineer override on a specific field.
+    """Record an engineer override on a specific field.
 
-    Override retains audit trail and marks dependent stages STALE.
-    Does NOT automatically re-run downstream stages — requires explicit re-run.
+    - Retains full audit trail (original_value, override_value, reason, timestamp).
+    - Marks dependent stages STALE via transitive dependency closure.
+    - Does NOT automatically re-run stages — call /recompute to apply.
+    - ENGINEERING_OVERRIDE_CAN_APPROVE_PRODUCTION=NO (enforced, never changed).
+
+    Supported fields: machine_id, tool_id, holder_id, cutting_parameters,
+                      material_id, post_profile_id, quality_mode, fixture_ref,
+                      commercial_rates, quantity.
+
+    For cutting_parameters: value should be
+      {"param_field": "<vc|rpm|fz|feed|ap|ae>", "value": <number>}
     """
+    from backend.autonomous.override import (
+        OVERRIDABLE_FIELDS,
+        PARAM_FIELDS,
+        apply_override_to_result,
+        validate_parameter_override,
+    )
+
     result = load_result(request_id)
     if result is None:
         raise HTTPException(status_code=404, detail=f"Workflow {request_id!r} not found.")
 
-    # Allowed override fields — never production authority or safety flags
-    _OVERRIDABLE = frozenset({
-        "machine_id", "material_id", "quantity", "fixture_ref",
-        "post_profile_id", "quality_mode", "commercial_rates",
-    })
-    if body.field not in _OVERRIDABLE:
+    if body.field not in OVERRIDABLE_FIELDS:
         raise HTTPException(
             status_code=400,
             detail=f"Field {body.field!r} is not overridable. "
-                   f"Overridable fields: {sorted(_OVERRIDABLE)}",
+                   f"Overridable fields: {sorted(OVERRIDABLE_FIELDS)}",
         )
 
-    override_entry = {
-        "field": body.field,
-        "old_value": result.get("request", {}).get(body.field),
-        "new_value": body.value,
-        "reason": body.reason,
-        "stale_stages": f"stages dependent on {body.field} are now STALE",
-        "action_required": "re-run workflow to apply override",
-    }
+    # Validate cutting parameter overrides
+    if body.field == "cutting_parameters":
+        val = body.value
+        if not isinstance(val, dict):
+            raise HTTPException(
+                status_code=400,
+                detail="cutting_parameters value must be "
+                       '{"param_field": "<vc|rpm|fz|feed|ap|ae>", "value": <number>}',
+            )
+        param_field = str(val.get("param_field", ""))
+        param_value = val.get("value")
+        if param_field not in PARAM_FIELDS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"param_field {param_field!r} not in {sorted(PARAM_FIELDS)}",
+            )
+        # Extract machine RPM limit from stored result if available
+        max_rpm: int | None = None
+        machine_sel = result.get("machine_selection") or {}
+        if isinstance(machine_sel, dict):
+            sel = machine_sel.get("selected") or {}
+            if isinstance(sel, dict):
+                max_rpm = sel.get("max_spindle_speed")
 
-    override_log = result.get("override_log", [])
-    override_log.append(override_entry)
-    result["override_log"] = override_log
+        vr = validate_parameter_override(param_field, param_value, max_rpm=max_rpm)
+        if not vr.valid:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": vr.error,
+                    "clamped": vr.clamped,
+                    "clamped_value": vr.clamped_value,
+                    "provenance": vr.provenance,
+                    "param_field": param_field,
+                    "rejected_value": param_value,
+                },
+            )
 
-    # Mark dependent stages as STALE (informational — no code re-run here)
-    from backend.autonomous.dependency import stages_stale_after_change
-    stale_stages = [str(s) for s in stages_stale_after_change(body.field)]
-    for sr in result.get("stages", []):
-        if sr.get("stage") in stale_stages:
-            sr["status"] = "STALE"
+    result, stale_names = apply_override_to_result(
+        result, body.field, body.value, body.reason
+    )
 
-    # Safety invariants — never overridable
-    result["autonomous_workflow_can_approve_production"] = False
-    result["nc_program_can_dispatch_cnc"] = False
-    result["real_machine_write_enabled"] = False
-    result["production_ready"] = False
-
-    # Persist updated result
-    import json
-    import sqlite3
-    from pathlib import Path
-    db_path = Path("data/autonomous_workflows.db")
-    with sqlite3.connect(str(db_path)) as conn:
-        conn.execute(
-            "UPDATE autonomous_workflow_results SET result_json = ? WHERE request_id = ?",
-            (json.dumps(result), request_id),
-        )
+    _persist_result(request_id, result)
 
     return {
         "override_applied": True,
         "field": body.field,
-        "stale_stages": stale_stages,
-        "action_required": "re-run workflow to apply changes",
+        "stale_stages": stale_names,
+        "action_required": "re-run workflow via /recompute to apply changes",
+        "engineering_override_can_approve_production": False,
         "autonomous_workflow_can_approve_production": False,
+        "nc_program_can_dispatch_cnc": False,
+    }
+
+
+@router.post("/{request_id}/recompute")
+def recompute_workflow(request_id: str):
+    """Re-run the autonomous workflow with all recorded overrides applied.
+
+    Merges override_log entries (latest wins per field) into the original
+    request, then runs run_autonomous_workflow() with the merged params.
+    The result replaces the stored record for this request_id.
+
+    ENGINEERING_OVERRIDE_CAN_APPROVE_PRODUCTION=NO
+    NC_PROGRAM_CAN_DISPATCH_CNC=NO
+    """
+    from backend.autonomous.override import build_recompute_request
+
+    stored = load_result(request_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=f"Workflow {request_id!r} not found.")
+
+    merged = build_recompute_request(stored)
+
+    req = AutonomousWorkflowRequest(
+        file_ref=str(merged.get("file_ref", "")),
+        material_id=merged.get("material_id"),
+        machine_id=merged.get("machine_id"),
+        quantity=merged.get("quantity"),
+        quality_mode=str(merged.get("quality_mode", "BALANCED")),
+        post_profile_id=str(merged.get("post_profile_id", "GENERIC_ISO_TEST_v1")),
+        stock_bbox=merged.get("stock_bbox"),
+        fixture_ref=merged.get("fixture_ref"),
+        commercial_rates=merged.get("commercial_rates"),
+        engineer_constraints=merged.get("engineer_constraints"),
+    )
+
+    # Carry forward override_log so history is preserved
+    prior_override_log = stored.get("override_log", [])
+
+    new_result = run_autonomous_workflow(req)
+    result_dict = _result_to_dict(new_result)
+
+    # Restore override history and re-enforce safety invariants
+    result_dict["override_log"] = prior_override_log
+    result_dict["autonomous_workflow_can_approve_production"] = False
+    result_dict["nc_program_can_dispatch_cnc"] = False
+    result_dict["real_machine_write_enabled"] = False
+    result_dict["production_ready"] = False
+    result_dict["engineering_override_can_approve_production"] = False
+
+    _persist_result(request_id, result_dict)
+    save_result(new_result)
+
+    return {
+        **result_dict,
+        **_SAFETY_HEADERS,
     }
 
 

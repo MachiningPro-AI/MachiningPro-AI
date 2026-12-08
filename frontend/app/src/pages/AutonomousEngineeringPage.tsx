@@ -19,6 +19,18 @@ interface AutonomousStageResult {
   blockers: string[]
   method: string
   provenance: string
+  stale_reason?: string
+}
+
+interface OverrideLogEntry {
+  field: string
+  original_value: unknown
+  override_value: unknown
+  reason: string
+  actor: string
+  timestamp: string
+  stale_stages: string[]
+  stale_reason: string
 }
 
 interface InputCompletenessResult {
@@ -118,11 +130,13 @@ interface AutonomousWorkflowResult {
   alternatives: EngineeringAlternative[]
   full_analysis_request_id: string | null
   full_analysis_overall_status: string
+  override_log: OverrideLogEntry[]
   // Safety invariants — always false
   autonomous_workflow_can_approve_production: false
   nc_program_can_dispatch_cnc: false
   real_machine_write_enabled: false
   production_ready: false
+  engineering_override_can_approve_production: false
 }
 
 // ============================================================================
@@ -201,6 +215,13 @@ export default function AutonomousEngineeringPage() {
   const [reviewStatus, setReviewStatus] = useState<string | null>(null)
   const [reviewNote, setReviewNote] = useState('')
   const [exportStatus, setExportStatus] = useState<string | null>(null)
+  // Override panel state
+  const [overrideField, setOverrideField] = useState('machine_id')
+  const [overrideValue, setOverrideValue] = useState('')
+  const [overrideReason, setOverrideReason] = useState('')
+  const [overrideSubmitting, setOverrideSubmitting] = useState(false)
+  const [overrideMsg, setOverrideMsg] = useState<string | null>(null)
+  const [recomputeRunning, setRecomputeRunning] = useState(false)
 
   const BASE = import.meta.env.VITE_API_BASE ?? ''
 
@@ -238,7 +259,7 @@ export default function AutonomousEngineeringPage() {
   const TABS = [
     'overview', 'stages', 'strategy', 'machine', 'parameters',
     'digital_twin', 'nc', 'gcode', 'diff', 'collision',
-    'readiness', 'cost', 'confidence', 'questions', 'decision',
+    'readiness', 'cost', 'confidence', 'questions', 'override', 'decision',
   ]
 
   return (
@@ -390,6 +411,59 @@ export default function AutonomousEngineeringPage() {
           {activeTab === 'cost' && <CostTab cycleTime={result.cycle_time} cost={result.cost_analysis} />}
           {activeTab === 'confidence' && <ConfidenceTab confidence={result.confidence} />}
           {activeTab === 'questions' && <QuestionsTab questions={result.engineering_questions} completeness={result.input_completeness} />}
+          {activeTab === 'override' && (
+            <OverrideTab
+              result={result}
+              overrideField={overrideField}
+              overrideValue={overrideValue}
+              overrideReason={overrideReason}
+              overrideSubmitting={overrideSubmitting}
+              overrideMsg={overrideMsg}
+              recomputeRunning={recomputeRunning}
+              onFieldChange={setOverrideField}
+              onValueChange={setOverrideValue}
+              onReasonChange={setOverrideReason}
+              onSubmit={async () => {
+                if (!overrideValue.trim()) { setOverrideMsg('Value is required.'); return }
+                setOverrideSubmitting(true); setOverrideMsg(null)
+                try {
+                  let val: unknown = overrideValue.trim()
+                  if (overrideField === 'cutting_parameters') {
+                    // Expect "param_field:value" e.g. "rpm:3000"
+                    const [pf, pv] = overrideValue.split(':')
+                    val = { param_field: pf?.trim(), value: Number(pv?.trim()) }
+                  } else if (!isNaN(Number(val))) {
+                    val = Number(val)
+                  }
+                  const resp = await fetch(`${BASE}/api/autonomous/${result.request_id}/override`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ field: overrideField, value: val, reason: overrideReason }),
+                  })
+                  const data = await resp.json()
+                  if (!resp.ok) throw new Error(JSON.stringify(data))
+                  setOverrideMsg(`✓ Override applied. Stale stages: ${(data.stale_stages ?? []).length}. Click Recompute to re-run.`)
+                  // Reload result to show STALE stages
+                  const r2 = await fetch(`${BASE}/api/autonomous/${result.request_id}`)
+                  if (r2.ok) setResult(await r2.json())
+                } catch (e) { setOverrideMsg(`Error: ${e}`) }
+                finally { setOverrideSubmitting(false) }
+              }}
+              onRecompute={async () => {
+                setRecomputeRunning(true); setOverrideMsg(null)
+                try {
+                  const resp = await fetch(`${BASE}/api/autonomous/${result.request_id}/recompute`, { method: 'POST' })
+                  const data = await resp.json()
+                  if (!resp.ok) throw new Error(JSON.stringify(data))
+                  const r2 = Array.isArray(data) ? data[0] : data
+                  setResult(r2 as AutonomousWorkflowResult)
+                  setOverrideMsg('✓ Recompute complete.')
+                } catch (e) { setOverrideMsg(`Recompute error: ${e}`) }
+                finally { setRecomputeRunning(false) }
+              }}
+              BASE={BASE}
+            />
+          )}
           {activeTab === 'decision' && (
             <DecisionPackageTab
               result={result}
@@ -499,6 +573,15 @@ function StagesTab({
               {sr.missing_inputs.length > 0 && (
                 <div style={{ color: '#6b7280', marginTop: 4 }}>
                   <b>Missing:</b> {sr.missing_inputs.join(' · ')}
+                </div>
+              )}
+              {sr.stale_reason && (
+                <div style={{
+                  marginTop: 4, background: '#fef3c7', border: '1px solid #d97706',
+                  borderRadius: 3, padding: '3px 8px', fontSize: 11, color: '#92400e',
+                  display: 'inline-block',
+                }}>
+                  ⚠ {sr.stale_reason} — recompute required
                 </div>
               )}
               {Object.keys(sr.outputs).length > 0 && (
@@ -1412,6 +1495,219 @@ function DecisionPackageTab({
           PDF=YES - XLSX=YES - JSON=YES - ZIP=YES - DOCX=NOT_AVAILABLE
         </div>
       </div>
+    </div>
+  )
+}
+
+
+// ============================================================================
+// OverrideTab — Phase N/O/P/Q/R/S/T/U
+// ENGINEERING_OVERRIDE_CAN_APPROVE_PRODUCTION=NO
+// OVERRIDE_INVALIDATES_DEPENDENCIES=YES
+// STALE_STAGE_UI_READY=YES
+// ============================================================================
+
+interface OverrideTabProps {
+  result: AutonomousWorkflowResult
+  overrideField: string
+  overrideValue: string
+  overrideReason: string
+  overrideSubmitting: boolean
+  overrideMsg: string | null
+  recomputeRunning: boolean
+  onFieldChange: (v: string) => void
+  onValueChange: (v: string) => void
+  onReasonChange: (v: string) => void
+  onSubmit: () => void
+  onRecompute: () => void
+  BASE: string
+}
+
+const _OVERRIDABLE_OPTIONS: Array<{ value: string; label: string; hint: string }> = [
+  { value: 'machine_id',         label: 'Machine ID',         hint: 'e.g. ml-mazak-vmc' },
+  { value: 'tool_id',            label: 'Tool ID',            hint: 'e.g. em-12-flat-4f' },
+  { value: 'holder_id',          label: 'Holder ID',          hint: 'e.g. hld-er32-collet' },
+  { value: 'cutting_parameters', label: 'Cutting Parameter',  hint: 'rpm:3000  or  feed:500  or  vc:150' },
+  { value: 'material_id',        label: 'Material ID',        hint: 'e.g. en-aw-6082' },
+  { value: 'post_profile_id',    label: 'Post-Processor',     hint: 'e.g. FANUC_STYLE_3AXIS' },
+  { value: 'fixture_ref',        label: 'Fixture Ref',        hint: 'e.g. vise-kurt-6in' },
+  { value: 'commercial_rates',   label: 'Commercial Rates',   hint: '(structured JSON — use Decision tab)' },
+  { value: 'quantity',           label: 'Quantity',           hint: 'integer ≥ 1' },
+]
+
+function OverrideTab({
+  result, overrideField, overrideValue, overrideReason,
+  overrideSubmitting, overrideMsg, recomputeRunning,
+  onFieldChange, onValueChange, onReasonChange, onSubmit, onRecompute,
+}: OverrideTabProps) {
+  const r = result as unknown as Record<string, unknown>
+  const overrideLog = (r['override_log'] as OverrideLogEntry[] | undefined) ?? []
+  const staleStages = result.stages.filter(s => s.status === 'STALE')
+  const opt = _OVERRIDABLE_OPTIONS.find(o => o.value === overrideField)
+
+  return (
+    <div>
+      {/* Safety banner */}
+      <div style={{
+        background: '#fef3c7', border: '1px solid #d97706', borderRadius: 6,
+        padding: '8px 14px', fontSize: 11, color: '#92400e', marginBottom: 16,
+      }}>
+        ⚠ ENGINEERING_OVERRIDE_CAN_APPROVE_PRODUCTION=NO · NC_PROGRAM_CAN_DISPATCH_CNC=NO ·
+        Override invalidates dependent stages (STALE) and requires recomputation.
+        No silent PASS promotion.
+      </div>
+
+      {/* Stale stage indicator (Phase U) */}
+      {staleStages.length > 0 && (
+        <div style={{
+          background: '#fffbeb', border: '1px solid #d97706', borderRadius: 6,
+          padding: '10px 14px', marginBottom: 16,
+        }}>
+          <div style={{ fontWeight: 700, fontSize: 12, color: '#92400e', marginBottom: 6 }}>
+            STALE STAGES — {staleStages.length} stage(s) require recomputation
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {staleStages.map(s => (
+              <div key={s.stage} style={{
+                background: '#fef3c7', border: '1px solid #d97706', borderRadius: 4,
+                padding: '2px 8px', fontSize: 11,
+              }}>
+                <b>{s.stage}</b>
+                {s.stale_reason && (
+                  <span style={{ color: '#92400e', marginLeft: 6 }}>{s.stale_reason}</span>
+                )}
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={onRecompute}
+            disabled={recomputeRunning}
+            style={{
+              marginTop: 10, background: recomputeRunning ? '#94a3b8' : '#1e3a5f',
+              color: '#fff', border: 'none', borderRadius: 6,
+              padding: '8px 20px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+            }}
+          >
+            {recomputeRunning ? '⏳ Recomputing...' : '↻ RECOMPUTE DEPENDENT STAGES'}
+          </button>
+        </div>
+      )}
+
+      {/* Override form */}
+      <div style={{
+        background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8,
+        padding: 18, marginBottom: 16,
+      }}>
+        <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 12 }}>
+          Apply Engineer Override
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#475569' }}>
+              Field *
+            </label>
+            <select
+              value={overrideField}
+              onChange={e => { onFieldChange(e.target.value); onValueChange('') }}
+              style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 12 }}
+            >
+              {_OVERRIDABLE_OPTIONS.map(o => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#475569' }}>
+              New Value * {opt && <span style={{ color: '#94a3b8' }}>— {opt.hint}</span>}
+            </label>
+            <input
+              value={overrideValue}
+              onChange={e => onValueChange(e.target.value)}
+              placeholder={opt?.hint ?? ''}
+              style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: 12 }}
+            />
+          </div>
+        </div>
+
+        <div style={{ marginBottom: 12 }}>
+          <label style={{ display: 'block', fontSize: 11, marginBottom: 4, color: '#475569' }}>
+            Engineering Reason (required for audit trail)
+          </label>
+          <input
+            value={overrideReason}
+            onChange={e => onReasonChange(e.target.value)}
+            placeholder="e.g. Customer requires 4-axis; original machine is unavailable"
+            style={{ width: '100%', padding: '6px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 12 }}
+          />
+        </div>
+
+        <button
+          onClick={onSubmit}
+          disabled={overrideSubmitting}
+          style={{
+            background: overrideSubmitting ? '#94a3b8' : '#b45309',
+            color: '#fff', border: 'none', borderRadius: 6,
+            padding: '8px 20px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+          }}
+        >
+          {overrideSubmitting ? '⏳ Applying...' : '⚡ APPLY OVERRIDE'}
+        </button>
+
+        {overrideMsg && (
+          <div style={{
+            marginTop: 10, fontSize: 12, padding: '6px 10px', borderRadius: 4,
+            background: overrideMsg.startsWith('Error') ? '#fee2e2' : '#d1fae5',
+            color: overrideMsg.startsWith('Error') ? '#dc2626' : '#065f46',
+          }}>
+            {overrideMsg}
+          </div>
+        )}
+      </div>
+
+      {/* Override audit log */}
+      {overrideLog.length > 0 && (
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>
+            Override Audit Log ({overrideLog.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {overrideLog.map((entry, i) => (
+              <div key={i} style={{
+                border: '1px solid #e2e8f0', borderRadius: 6, padding: '8px 12px',
+                fontSize: 11, background: '#fff',
+              }}>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 700, color: '#1e3a5f' }}>{entry.field}</span>
+                  <span style={{ color: '#6b7280', textDecoration: 'line-through' }}>
+                    {JSON.stringify(entry.original_value)}
+                  </span>
+                  <span style={{ color: '#059669' }}>→ {JSON.stringify(entry.override_value)}</span>
+                  <span style={{ color: '#94a3b8', fontSize: 10 }}>
+                    {new Date(entry.timestamp).toLocaleString()}
+                  </span>
+                </div>
+                {entry.reason && (
+                  <div style={{ marginTop: 2, color: '#475569' }}>Reason: {entry.reason}</div>
+                )}
+                <div style={{ marginTop: 2, color: '#d97706' }}>
+                  {entry.stale_stages.length} stage(s) stale · {entry.stale_reason}
+                </div>
+                <div style={{ marginTop: 2, fontSize: 10, color: '#6b7280' }}>
+                  ENGINEERING_OVERRIDE_CAN_APPROVE_PRODUCTION=NO ·
+                  NC_PROGRAM_CAN_DISPATCH_CNC=NO
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {overrideLog.length === 0 && staleStages.length === 0 && (
+        <div style={{ color: '#6b7280', fontSize: 12, padding: 12 }}>
+          No overrides recorded. Use the form above to apply an engineer override.
+        </div>
+      )}
     </div>
   )
 }
