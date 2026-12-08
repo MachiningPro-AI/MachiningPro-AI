@@ -227,9 +227,12 @@ the beta.10 codebase. These were updated as part of Part 5 regression:
 ### Pre-existing Failures
 
 ```
-PRE_EXISTING_FAILURES=14
+PRE_EXISTING_FAILURES=30 (full suite) / 0 (key modules: autonomous+nc+prod_readiness+fa+verif)
   DXF_ERRORS=10 (auth-state-pollution in test isolation — pre-existing since beta.7)
-  MANUFACTURING_CATALOG_MISMATCHES=4 (catalog evolved past test assertions; full isolated run shows ~25)
+  MANUFACTURING_CATALOG_MISMATCHES=25 (catalog/pipeline evolved past test assertions)
+  INTEGRATION_TOOL_ADAPTER=2 (catalog count 63 ≠ 47; pre-existing catalog expansion)
+  INTEROPERABILITY_VLM=2 (provider-audit counts; pre-existing since VLM integration)
+  FRONTEND_DEMO_READINESS=1 (checks for "0.5.0" string; superseded version format)
   VERSION_TESTS=2 → FIXED by Part 5 (not counted as pre-existing)
 NEW_FAILURES_INTRODUCED=0
 ```
@@ -262,7 +265,7 @@ FRONTEND_BUILD=CLEAN (BUILD_EXIT=0)
 ## Repository State
 
 ```
-HEAD=   (see commit below)
+HEAD=04e8828
 COMMITS_CREATED=1 (version test fixes + acceptance doc)
 PUSHED=YES
 HEAD_EQUALS_ORIGIN=YES (after push)
@@ -310,7 +313,7 @@ GCODE_WORKSPACE_STATE_SURVIVES_RESTART=YES
 DECISION_PACKAGE_SURVIVES_RESTART=YES
 OVERRIDE_STATE_SURVIVES_RESTART=YES
 
-PRE_EXISTING_FAILURES=~41
+PRE_EXISTING_FAILURES=30 (full unit suite — all catalog/version/provider drift; 0 in key modules)
 NEW_FAILURES_INTRODUCED=0
 
 RUFF=CLEAN
