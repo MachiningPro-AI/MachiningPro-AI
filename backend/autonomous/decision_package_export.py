@@ -4,8 +4,9 @@ Formats:
   JSON   — full structured package           → YES
   PDF    — human-readable report (reportlab) → YES
   XLSX   — tabular data (openpyxl)           → YES
+  DOCX   — OOXML (no python-docx required)  → YES
+  CSV    — tabular operations/tools/params   → YES
   ZIP    — JSON + NC text + XLSX bundle      → YES
-  DOCX   — NOT_AVAILABLE (python-docx absent)
 
 Safety:
   NC text exported with ENGINEERING_PREVIEW label.
@@ -13,8 +14,9 @@ Safety:
   PRODUCTION_READY=NO embedded in every export.
 
 DECISION_PACKAGE_PDF_EXPORT=YES
-DECISION_PACKAGE_DOCX_EXPORT=NOT_AVAILABLE
+DECISION_PACKAGE_DOCX_EXPORT=YES
 DECISION_PACKAGE_XLSX_EXPORT=YES
+DECISION_PACKAGE_CSV_EXPORT=YES
 DECISION_PACKAGE_JSON_EXPORT=YES
 DECISION_PACKAGE_ZIP_EXPORT=YES
 """
@@ -504,7 +506,21 @@ def export_zip(
         except Exception as exc:
             zf.writestr("xlsx_error.txt", f"XLSX export failed: {exc}")
 
-        # 3. NC text
+        # 3a. DOCX
+        try:
+            docx_bytes = export_docx(result_dict, nc_text)
+            zf.writestr(f"decision_package_{request_id}.docx", docx_bytes)
+        except Exception as exc:
+            zf.writestr("docx_error.txt", f"DOCX export failed: {exc}")
+
+        # 3b. CSV
+        try:
+            csv_bytes = export_csv(result_dict)
+            zf.writestr(f"decision_package_{request_id}.csv", csv_bytes)
+        except Exception as exc:
+            zf.writestr("csv_error.txt", f"CSV export failed: {exc}")
+
+        # 4. NC text
         if nc_text:
             nc_header = (
                 "( ENGINEERING PREVIEW — NC_PROGRAM_CAN_DISPATCH_CNC=NO )\n"
@@ -515,7 +531,7 @@ def export_zip(
                 (nc_header + nc_text).encode(),
             )
 
-        # 4. README
+        # 5. README
         readme = (
             "MachiningPro AI — Engineering Decision Package\n"
             "=============================================\n\n"
@@ -532,6 +548,240 @@ def export_zip(
         zf.writestr("README.txt", readme.encode())
 
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# DOCX export (raw OOXML — no python-docx required)
+# ---------------------------------------------------------------------------
+
+def _build_report_document(result_dict: dict, nc_text: str | None = None):  # → ReportDocument
+    """Build a canonical ReportDocument from an autonomous workflow result dict."""
+    from backend.reports.models import (
+        ReportDocument,
+        ReportKeyValue,
+        ReportMetadata,
+        ReportProvenance,
+        ReportSection,
+        ReportTable,
+        ReportText,
+        ReportType,
+        ReportUnits,
+        ReportWarningBox,
+        TableRow,
+    )
+    from backend.reports.models import ReportLanguage, ReportStatus
+    import uuid
+
+    request_id = result_dict.get("request_id", "unknown")
+    file_ref = result_dict.get("request", {}).get("file_ref", "N/A")
+    overall_status = result_dict.get("overall_status", "N/A")
+
+    meta = ReportMetadata(
+        report_id=str(uuid.uuid4()),
+        report_type=ReportType.FULL_MANUFACTURING_REPORT,
+        report_status=ReportStatus.DRAFT,
+        part_reference=None,
+        drawing_number=request_id[:20],
+        revision=None,
+        generated_at=_now_iso(),
+        generated_by="MachiningPro AI Autonomous Orchestrator",
+        language=ReportLanguage.EN,
+        units=ReportUnits.METRIC,
+        is_dispatchable=False,
+        production_released=False,
+        auto_approved=False,
+        review_required=True,
+        engineering_state_changed=False,
+    )
+    prov = ReportProvenance(
+        source_type="autonomous_workflow",
+        source_id=request_id,
+        source_status=overall_status,
+        engineering_state_modified=False,
+        auto_approved=False,
+    )
+
+    sections = []
+
+    # Safety section
+    sections.append(ReportSection(
+        section_id="safety",
+        title="Safety Invariants",
+        content=[ReportWarningBox(
+            "ENGINEERING PREVIEW — NOT PRODUCTION APPROVED — "
+            "NC_PROGRAM_CAN_DISPATCH_CNC=NO — PRODUCTION_READY=NO — "
+            "REAL_MACHINE_WRITE_ENABLED=NO",
+            level="ERROR",
+        ), ReportKeyValue(items=[
+            ("PRODUCTION_READY", "NO"),
+            ("NC_PROGRAM_CAN_DISPATCH_CNC", "NO"),
+            ("REAL_MACHINE_WRITE_ENABLED", "NO"),
+            ("AUTONOMOUS_WORKFLOW_CAN_APPROVE_PRODUCTION", "NO"),
+        ])],
+    ))
+
+    # Summary section
+    machine = result_dict.get("machine_selection") or {}
+    tool_sel = result_dict.get("tool_assignments") or []
+    sections.append(ReportSection(
+        section_id="summary",
+        title="Workflow Summary",
+        content=[ReportKeyValue(items=[
+            ("Request ID", request_id),
+            ("File", file_ref),
+            ("Overall Status", overall_status),
+            ("Machine", (machine.get("selected_machine") or {}).get("machine_id", "NOT_PERFORMED")),
+            ("Process Strategy", str(
+                (result_dict.get("process_strategy") or {}).get("strategy", "N/A")
+            )),
+            ("Exported At", _now_iso()),
+        ])],
+    ))
+
+    # Stages section
+    stages = result_dict.get("stages") or []
+    if stages:
+        sections.append(ReportSection(
+            section_id="stages",
+            title="Autonomous Stages",
+            content=[ReportTable(
+                headers=["Stage", "Status", "Duration (ms)"],
+                rows=[TableRow([
+                    str(s.get("stage", "")),
+                    str(s.get("status", "")),
+                    str(s.get("duration_ms", "")),
+                ]) for s in stages],
+            )],
+        ))
+
+    # Tools section
+    if tool_sel:
+        sections.append(ReportSection(
+            section_id="tools",
+            title="Tool Assignments",
+            content=[ReportTable(
+                headers=["Op ID", "Tool ID", "Type", "Diameter (mm)"],
+                rows=[TableRow([
+                    str(t.get("operation_id", "")),
+                    str((t.get("tool") or {}).get("tool_id", "")),
+                    str((t.get("tool") or {}).get("tool_type", "")),
+                    str((t.get("tool") or {}).get("diameter_mm", "")),
+                ]) for t in tool_sel],
+            )],
+        ))
+
+    # Cycle time / cost section
+    ct = result_dict.get("cycle_time") or {}
+    cost = result_dict.get("cost_analysis") or {}
+    ct_rows: list[tuple[str, str]] = []
+    if ct:
+        ct_rows += [
+            ("Cutting Time", _fmt_sec(ct.get("cutting_time_s"))),
+            ("Rapid Time", _fmt_sec(ct.get("rapid_time_s"))),
+            ("Total Estimated", _fmt_sec(ct.get("total_estimated_time_s"))),
+        ]
+    if cost:
+        ct_rows += [
+            ("Total Cost", str(cost.get("total_cost", "NOT_PROVIDED"))),
+            ("Currency", str(cost.get("currency", "N/A"))),
+        ]
+    if ct_rows:
+        sections.append(ReportSection(
+            section_id="cycle_cost",
+            title="Cycle Time and Cost",
+            content=[ReportKeyValue(items=ct_rows)],
+        ))
+
+    # NC program section
+    if nc_text:
+        nc_lines = nc_text.splitlines()
+        sections.append(ReportSection(
+            section_id="nc_program",
+            title="NC Program (Engineering Preview)",
+            content=[
+                ReportWarningBox(
+                    "ENGINEERING PREVIEW — NC text below is for review only. "
+                    "NC_PROGRAM_CAN_DISPATCH_CNC=NO.",
+                ),
+                ReportText(body="\n".join(nc_lines[:60])),
+            ],
+        ))
+
+    return ReportDocument(metadata=meta, provenance=prov, sections=sections)
+
+
+def export_docx(result_dict: dict, nc_text: str | None = None) -> bytes:
+    """Export Engineering Decision Package as DOCX (raw OOXML, no python-docx required)."""
+    from backend.reports.exporters.docx_exporter import export_docx as _export_docx
+
+    report_doc = _build_report_document(result_dict, nc_text)
+    item = _export_docx(report_doc)
+    return item.content
+
+
+# ---------------------------------------------------------------------------
+# CSV export
+# ---------------------------------------------------------------------------
+
+def export_csv(result_dict: dict) -> bytes:
+    """Export operations / tools / parameters as CSV."""
+    import csv
+    import io as _io
+
+    out = _io.StringIO()
+    writer = csv.writer(out)
+
+    # Safety header
+    writer.writerow(["# MachiningPro AI — Engineering Decision Package CSV"])
+    writer.writerow(["# PRODUCTION_READY=NO", "NC_PROGRAM_CAN_DISPATCH_CNC=NO"])
+    writer.writerow([])
+
+    # Operations
+    writer.writerow(["## OPERATIONS"])
+    writer.writerow(["Setup", "Op ID", "Type", "Feature", "Tool", "Strategy"])
+    op_plan = result_dict.get("operation_plan") or {}
+    for op in (op_plan.get("operations") or []):
+        writer.writerow([
+            op.get("setup_id", ""),
+            op.get("operation_id", ""),
+            op.get("operation_type", ""),
+            op.get("feature_id", ""),
+            op.get("tool_id", ""),
+            op.get("strategy", ""),
+        ])
+
+    writer.writerow([])
+    # Tools
+    writer.writerow(["## TOOL ASSIGNMENTS"])
+    writer.writerow(["Op ID", "Tool ID", "Tool Type", "Diameter (mm)", "Cutting Length (mm)"])
+    for t in (result_dict.get("tool_assignments") or []):
+        tool = t.get("tool") or {}
+        writer.writerow([
+            t.get("operation_id", ""),
+            tool.get("tool_id", ""),
+            tool.get("tool_type", ""),
+            tool.get("diameter_mm", ""),
+            tool.get("cutting_length_mm", ""),
+        ])
+
+    writer.writerow([])
+    # Cutting parameters
+    writer.writerow(["## CUTTING PARAMETERS"])
+    writer.writerow([
+        "Op ID", "Vc (m/min)", "RPM", "Fz (mm/tooth)", "Feed (mm/min)", "Ap (mm)", "Ae (mm)",
+    ])
+    for p in (result_dict.get("cutting_parameters") or []):
+        writer.writerow([
+            p.get("operation_id", ""),
+            p.get("vc_m_per_min", "N/A"),
+            p.get("spindle_speed_rpm", "N/A"),
+            p.get("feed_per_tooth_mm", "N/A"),
+            p.get("feed_mm_per_min", "N/A"),
+            p.get("axial_depth_mm", "N/A"),
+            p.get("radial_depth_mm", "N/A"),
+        ])
+
+    return out.getvalue().encode("utf-8")
 
 
 # ---------------------------------------------------------------------------

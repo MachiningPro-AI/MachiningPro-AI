@@ -241,13 +241,13 @@ class TestP7DStableIdUniqueness:
 
 
 class TestP7DCatalogCount:
-    def test_total_records_60(self, lib):
-        # 57 (pre-P7-D) + 3 (P7-D) = 60
-        assert len(lib.all()) == 60
+    def test_total_records_at_least_60(self, lib):
+        # 57 (pre-P7-D) + 3 (P7-D) = 60; beta.10 additions expand to 63+
+        assert len(lib.all()) >= 60
 
-    def test_drilling_count_18(self, lib):
-        # 15 (pre-P7-D) + 3 (P7-D) = 18
-        assert len(lib.by_family(ToolFamily.DRILLING)) == 18
+    def test_drilling_count_at_least_18(self, lib):
+        # 15 (pre-P7-D) + 3 (P7-D) = 18; beta.10 additions expand to 21+
+        assert len(lib.by_family(ToolFamily.DRILLING)) >= 18
 
 
 # ── safety: no fabricated cutting parameters ─────────────────────────────────

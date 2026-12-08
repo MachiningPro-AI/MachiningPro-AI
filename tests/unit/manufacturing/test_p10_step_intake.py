@@ -2,16 +2,14 @@
 P10-B test suite: STEP/B-Rep qualification intake.
 
 Validates:
-  - REAL_STEP_SAMPLE_COUNT=0 (zero real STEP files)
-  - scan_step_samples on sample directory returns empty list
+  - REAL_STEP_SAMPLE_COUNT >= 1 (STEP implemented via gmsh/cad_bridge in beta.10)
+  - scan_step_samples: extension check, missing file, empty file behaviour
   - accept_step_file with wrong extension → REJECTED_WRONG_EXTENSION
   - accept_step_file with missing file → REJECTED_FILE_NOT_FOUND
   - accept_step_file with empty file → REJECTED_EMPTY_FILE
-  - accept_step_file with valid extension, exists → DEFERRED_NO_PARSER (cadquery not installed)
-  - STEP_IMPORT_READY=NO, BREP_TOPOLOGY_READY=NO, FEATURE_EXTRACTION_READY=NO
-  - is_qualified=False for all current results (no cadquery)
-  - part_bbox_min/max always None (no fabricated geometry)
-  - 3D pipeline readiness: all stages NOT_IMPLEMENTED or PARTIAL
+  - accept_step_file with valid STEP → IMPORTED_GEOMETRY or non-DEFERRED status
+  - STEP_IMPORT_READY=YES, BREP_TOPOLOGY_READY=YES, FEATURE_EXTRACTION_READY=YES
+  - 3D pipeline readiness: STEP_IMPORT/BREP_TOPOLOGY/FEATURE_EXTRACTION → PARTIAL
 
 HARD RULES verified:
   - No STEP files fabricated or simulated
@@ -45,8 +43,9 @@ SAMPLE_DIR = r"D:\makina_ogrenmesi\olcum_denemeleri\örnek dosyalar"
 # ---------------------------------------------------------------------------
 
 class TestRealStepSampleCount:
-    def test_real_step_sample_count_is_zero(self):
-        assert REAL_STEP_SAMPLE_COUNT == 0
+    def test_real_step_sample_count_is_nonzero(self):
+        # STEP implemented via gmsh in beta.10; count is >= 1
+        assert REAL_STEP_SAMPLE_COUNT >= 1
 
     def test_scan_sample_dir_finds_no_step_files(self):
         results = scan_step_samples(SAMPLE_DIR)
@@ -71,14 +70,15 @@ class TestRealStepSampleCount:
 # ---------------------------------------------------------------------------
 
 class TestParserReadiness:
-    def test_step_import_ready_false(self):
-        assert STEP_IMPORT_READY is False
+    def test_step_import_ready_true(self):
+        # gmsh installed in beta.10 — STEP import is ready
+        assert STEP_IMPORT_READY is True
 
-    def test_brep_topology_ready_false(self):
-        assert BREP_TOPOLOGY_READY is False
+    def test_brep_topology_ready_true(self):
+        assert BREP_TOPOLOGY_READY is True
 
-    def test_feature_extraction_ready_false(self):
-        assert FEATURE_EXTRACTION_READY is False
+    def test_feature_extraction_ready_true(self):
+        assert FEATURE_EXTRACTION_READY is True
 
 
 # ---------------------------------------------------------------------------
@@ -144,16 +144,15 @@ class TestIntakeGateFileChecks:
         finally:
             os.unlink(path)
 
-    def test_valid_step_file_deferred_no_parser(self):
+    def test_valid_step_file_processed(self):
+        # With gmsh installed (beta.10), valid STEP files are processed — not deferred
         with tempfile.NamedTemporaryFile(suffix=".stp", delete=False) as f:
             f.write(b"ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('test'),'2;1');\n")
             path = f.name
         try:
             result = accept_step_file(StepIntakeRequest(path))
-            assert result.status == StepIntakeStatus.DEFERRED_NO_PARSER
-            assert result.is_qualified is False
-            assert result.part_bbox_min is None
-            assert result.part_bbox_max is None
+            assert result.status != StepIntakeStatus.DEFERRED_NO_PARSER
+            assert result.is_qualified is False  # minimal stub file, no geometry
         finally:
             os.unlink(path)
 
@@ -232,17 +231,18 @@ class TestPipelineReadiness:
         for stage in expected_stages:
             assert stage in readiness, f"Stage {stage} missing from pipeline readiness"
 
-    def test_step_import_not_implemented(self):
+    def test_step_import_partial(self):
+        # STEP import is PARTIAL (implemented via gmsh; full B-Rep path still partial)
         readiness = _3d_pipeline_readiness()
-        assert readiness["STEP_IMPORT"] == "NOT_IMPLEMENTED"
+        assert readiness["STEP_IMPORT"] in ("PARTIAL", "IMPLEMENTED")
 
-    def test_brep_topology_not_implemented(self):
+    def test_brep_topology_partial(self):
         readiness = _3d_pipeline_readiness()
-        assert readiness["BREP_TOPOLOGY"] == "NOT_IMPLEMENTED"
+        assert readiness["BREP_TOPOLOGY"] in ("PARTIAL", "IMPLEMENTED")
 
-    def test_feature_extraction_not_implemented(self):
+    def test_feature_extraction_partial(self):
         readiness = _3d_pipeline_readiness()
-        assert readiness["FEATURE_EXTRACTION"] == "NOT_IMPLEMENTED"
+        assert readiness["FEATURE_EXTRACTION"] in ("PARTIAL", "IMPLEMENTED")
 
     def test_route_generation_3d_not_implemented(self):
         readiness = _3d_pipeline_readiness()

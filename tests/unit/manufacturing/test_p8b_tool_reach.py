@@ -117,18 +117,22 @@ class TestToolReach:
         result = run_p8_verification(vi)
         assert result.tool_reach_validated == "INSUFFICIENT_DATA"
 
-    def test_p8b_audit_18_drills_flute_length_p9a(self):
-        """P9-A update: 9/18 drills now have flute_length_mm (all Sandvik 860-1)."""
+    def test_p8b_audit_drills_flute_length_p9a(self):
+        """P9-A update: all Sandvik 860-1 drills have flute_length_mm populated.
+        Count grew from 9 (P9-A baseline) to 11 with beta.10 catalog additions."""
         from backend.cutting_tools.seed_catalog import get_catalog
         drills = [t for t in get_catalog() if t.tool_category_code == "DRILL"]
         drills_with_flute = [d for d in drills if d.flute_length_mm is not None]
         sandvik_860_with_flute = [
             d for d in drills_with_flute if d.stable_id.startswith("sandvik-860-1-")
         ]
-        # P9-A: all 9 Sandvik 860-1 drills now have flute_length_mm populated
-        assert len(sandvik_860_with_flute) == 9, (
-            f"Expected 9 Sandvik 860-1 drills with flute_length_mm, "
-            f"got {len(sandvik_860_with_flute)}"
+        # All Sandvik 860-1 entries in catalog must have flute_length_mm
+        sandvik_860_all = [
+            d for d in drills if d.stable_id.startswith("sandvik-860-1-")
+        ]
+        assert len(sandvik_860_with_flute) == len(sandvik_860_all), (
+            f"Expected all {len(sandvik_860_all)} Sandvik 860-1 drills to have "
+            f"flute_length_mm; {len(sandvik_860_with_flute)} have it"
         )
 
     def test_p8b_audit_cutting_length_partial(self):

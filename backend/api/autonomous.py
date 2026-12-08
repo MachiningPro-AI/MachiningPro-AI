@@ -397,13 +397,12 @@ def set_review_status(request_id: str, body: dict):
 def export_decision_package(request_id: str, fmt: str):
     """Export Engineering Decision Package in the requested format.
 
-    Supported formats: json | pdf | xlsx | zip
-    DOCX: NOT_AVAILABLE (python-docx not installed)
+    Supported formats: json | pdf | xlsx | docx | csv | zip
 
     NC_PROGRAM_CAN_DISPATCH_CNC=NO embedded in every export.
     PRODUCTION_READY=NO embedded in every export.
     """
-    _ALLOWED = {"json", "pdf", "xlsx", "zip"}
+    _ALLOWED = {"json", "pdf", "xlsx", "docx", "csv", "zip"}
     fmt = fmt.lower()
     if fmt not in _ALLOWED:
         raise HTTPException(
@@ -418,6 +417,8 @@ def export_decision_package(request_id: str, fmt: str):
     nc_text: str = result.get("full_analysis_nc_program_text") or ""
 
     from backend.autonomous.decision_package_export import (
+        export_csv,
+        export_docx,
         export_json,
         export_pdf,
         export_xlsx,
@@ -460,6 +461,33 @@ def export_decision_package(request_id: str, fmt: str):
                 headers={
                     "Content-Disposition": (
                         f'attachment; filename="decision_package_{request_id}.xlsx"'
+                    ),
+                },
+            )
+
+        elif fmt == "docx":
+            data = export_docx(result, nc_text or None)
+            return _Response(
+                content=data,
+                media_type=(
+                    "application/"
+                    "vnd.openxmlformats-officedocument.wordprocessingml.document"
+                ),
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="decision_package_{request_id}.docx"'
+                    ),
+                },
+            )
+
+        elif fmt == "csv":
+            data = export_csv(result)
+            return _Response(
+                content=data,
+                media_type="text/csv; charset=utf-8",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="decision_package_{request_id}.csv"'
                     ),
                 },
             )

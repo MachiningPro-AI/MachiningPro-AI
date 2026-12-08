@@ -238,8 +238,9 @@ Stale stage counts (examples):
 | JSON | PASS | 32KB typical; safety metadata embedded |
 | PDF | PASS | reportlab; human-readable engineering report |
 | XLSX | PASS | openpyxl; tabular data |
-| ZIP | PASS | JSON + XLSX + README.txt bundle |
-| DOCX | NOT_AVAILABLE | python-docx not installed (KL-54) |
+| DOCX | PASS | raw OOXML (no python-docx required); word/document.xml verified |
+| CSV | PASS | operations / tools / parameters tabular export |
+| ZIP | PASS | JSON + XLSX + DOCX + CSV + NC text + README.txt bundle |
 
 ---
 
@@ -258,8 +259,9 @@ Stale stage counts (examples):
 
 | ID | Severity | Description |
 |----|----------|-------------|
-| KL-54 | MEDIUM | DOCX export not available (python-docx absent) |
-| KL-55 | LOW | 29 manufacturing catalog/step-intake tests reference superseded state |
+| KL-54 | RESOLVED | DOCX export — fixed in pre-release blocker closure (raw OOXML) |
+| KL-55 | RESOLVED | Stale test assertions — 27 assertions updated to beta.10 canonical state |
+| KL-56 | LOW | guhring-5514-0900 shank_diameter_mm pending DIN 6537 K confirmation |
 
 ---
 
@@ -307,7 +309,7 @@ Existing beta.9 databases are forward-compatible. The autonomous workflow uses a
 | 5-axis simultaneous production verification | KL-42: IK PARTIAL |
 | Machine motion 3D playback animation | KL-43: deferred |
 | Digital twin 3D rendering | KL-44: deferred |
-| DOCX export (autonomous) | KL-54: python-docx absent |
+| guhring-5514-0900 shank confirmed | KL-56: pending DIN 6537 K confirmation |
 | PFMEA | NOT_IMPLEMENTED |
 | SPC | NOT_IMPLEMENTED |
 | MES/ERP Integration | NOT_IMPLEMENTED |
@@ -321,8 +323,8 @@ RELEASE_CANDIDATE_READY=YES
 PUBLIC_BETA_BLOCKERS=0
 CRITICAL_BLOCKERS=0
 HIGH_BLOCKERS=0
-MEDIUM_BLOCKERS=1 (KL-54 DOCX)
-LOW_BLOCKERS=2 (KL-55 stale tests, E501 style)
+MEDIUM_BLOCKERS=0
+LOW_BLOCKERS=1 (KL-56 guhring shank pending)
 
 docs/qualification/V1_0_0_BETA_10_RELEASE_CANDIDATE_QUALIFICATION_01.md
 ```

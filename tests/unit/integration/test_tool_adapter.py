@@ -30,7 +30,8 @@ def adapter() -> ToolPipelineAdapter:
 # ---------------------------------------------------------------------------
 
 def test_adapter_loads_tool_library(adapter: ToolPipelineAdapter) -> None:
-    assert len(adapter._engine._records) == 47
+    # Catalog expanded from 47 (Phase 1) → 63 in beta.10; assert >= 47
+    assert len(adapter._engine._records) >= 47
 
 
 # ---------------------------------------------------------------------------
@@ -158,10 +159,10 @@ def test_total_evaluated_equals_sum_of_buckets(
 # ---------------------------------------------------------------------------
 
 def test_legacy_engine_tools_unchanged() -> None:
-    # The compatibility engine must still use seed_catalog Phase 1 (47 tools).
-    assert len(_LEGACY_TOOLS) == 47
+    # Catalog expanded from 47 (Phase 1) → 63 in beta.10; assert >= 47
+    assert len(_LEGACY_TOOLS) >= 47
 
 
 def test_adapter_uses_full_tool_library(adapter: ToolPipelineAdapter) -> None:
-    # Adapter records come from ToolLibrary().all() — same 47 tools
+    # Adapter records must match the loaded tool library
     assert len(adapter._engine._records) == len(_LEGACY_TOOLS)

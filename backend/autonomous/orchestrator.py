@@ -196,7 +196,9 @@ def _feature_to_operation(feature_type: str) -> str:
     return "MILLING"
 
 
-def _build_operation_plan(features: list[dict], fa_result: object | None) -> AutonomousOperationPlanResult:
+def _build_operation_plan(
+    features: list[dict], fa_result: object | None,
+) -> AutonomousOperationPlanResult:
     """Build operation plan from feature list and FA result."""
     operations: list[dict] = []
     for feat in features:
@@ -457,8 +459,10 @@ def run_autonomous_workflow(
         machine_sel.selected.machine_id if machine_sel.selected else request.machine_id
     )
 
-    # ------------------------------------------------------------------ S09 / S10 (Tool/Holder — delegated to FA)
-    for placeholder_stage in (AutonomousStage.S09_TOOL_SELECTION, AutonomousStage.S10_HOLDER_SELECTION):
+    # S09 / S10: Tool/Holder — delegated to FA
+    for placeholder_stage in (
+        AutonomousStage.S09_TOOL_SELECTION, AutonomousStage.S10_HOLDER_SELECTION,
+    ):
         result.stages.append(AutonomousStageResult(
             stage=placeholder_stage,
             status=AutonomousStageStatus.RUNNING,
@@ -492,7 +496,7 @@ def run_autonomous_workflow(
             warnings=(["rpm_or_feed_clamped_to_machine_limit"] if clamped else []),
         ))
 
-    # ------------------------------------------------------------------ S12 (Operation Planning — placeholder)
+    # S12: Operation Planning — placeholder
     t0 = _now_ms()
     result.stages.append(_stage_partial(
         AutonomousStage.S12_OPERATION_PLANNING, _now_ms() - t0,
@@ -500,7 +504,7 @@ def run_autonomous_workflow(
         missing=["features_from_feature_recognition"],
     ))
 
-    # ------------------------------------------------------------------ S13–S17: Full Analysis (CAM → NC → MAV)
+    # S13–S17: Full Analysis (CAM → NC → MAV)
     t0 = _now_ms()
     fa_request = FullAnalysisRequest(
         file_ref=request.file_ref,
@@ -548,7 +552,8 @@ def run_autonomous_workflow(
             if auto_stage:
                 # Update placeholder stages
                 for i, existing in enumerate(result.stages):
-                    if existing.stage == auto_stage and existing.status == AutonomousStageStatus.RUNNING:
+                    if (existing.stage == auto_stage
+                            and existing.status == AutonomousStageStatus.RUNNING):
                         result.stages[i] = AutonomousStageResult(
                             stage=auto_stage,
                             status=_map_fa_status(str(fa_sr.status)),
@@ -736,7 +741,10 @@ def run_autonomous_workflow(
         params=result.cutting_parameters,
         cam_status=str(fa_result.overall_status) if fa_result else "NOT_PERFORMED",
         simulation_status="NOT_PERFORMED",
-        nc_status=getattr(fa_result, "nc_overall_status", "NOT_PERFORMED") if fa_result else "NOT_PERFORMED",
+        nc_status=(
+            getattr(fa_result, "nc_overall_status", "NOT_PERFORMED")
+            if fa_result else "NOT_PERFORMED"
+        ),
     )
 
     # ------------------------------------------------------------------ Alternatives

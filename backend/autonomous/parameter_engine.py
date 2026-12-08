@@ -162,7 +162,8 @@ def build_cutting_parameters(
                         rec.feed_clamped = True
                         rec.feed_machine_limit = machine_max_feed
                         rec.feed_limiting_reason = (
-                            f"calculated {feed_raw:.0f} mm/min > machine max {machine_max_feed:.0f} mm/min"
+                            f"calculated {feed_raw:.0f} mm/min"
+                            f" > machine max {machine_max_feed:.0f} mm/min"
                         )
                         rec.feed_mm_min = machine_max_feed
                     else:

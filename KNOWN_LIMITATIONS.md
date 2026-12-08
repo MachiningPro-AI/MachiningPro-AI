@@ -340,24 +340,19 @@ Safety invariants re-enforced after every override.
 
 ## 12. Beta.10 New Limitations (Part 5)
 
-**KL-54 — DOCX_EXPORT=NOT_AVAILABLE in Autonomous Decision Package**  
-The engineering decision package export (beta.10 Part 3) supports
-JSON / PDF / XLSX / ZIP. DOCX export is not available because `python-docx`
-is not installed in this environment. The Auto CAM report (beta.4) already
-supports DOCX via `docx_exporter.py` (KL-20 resolved). The autonomous package
-uses `reportlab` for PDF, `openpyxl` for XLSX.  
-*Impact:* Decision Package ZIP bundles JSON + NC text + XLSX. If DOCX is needed,
-use the Auto CAM report endpoint (`/api/autocam/{id}/report/DOCX`) or export
-JSON and convert externally.  
-`DECISION_PACKAGE_DOCX_EXPORT=NOT_AVAILABLE · WORKAROUND=JSON_CONVERT`
+**KL-54 — DOCX_EXPORT — RESOLVED (Pre-Release Blocker Closure)**  
+~~DOCX_EXPORT=NOT_AVAILABLE in Autonomous Decision Package~~  
+DOCX export now implemented in `decision_package_export.py` using `docx_exporter.py`
+(raw OOXML — no `python-docx` required). All 6 formats verified: JSON, PDF, XLSX,
+DOCX, CSV, ZIP. DOCX bundles into ZIP archive. API endpoint updated to support
+`/api/autonomous/{id}/export/docx` and `/api/autonomous/{id}/export/csv`.  
+`DECISION_PACKAGE_DOCX_EXPORT=YES · DECISION_PACKAGE_CSV_EXPORT=YES · KL54_STATUS=RESOLVED`
 
-**KL-55 — Manufacturing catalog test assertions reference superseded catalog state**  
-Several tests in `tests/unit/manufacturing/` assert specific catalog counts
-that were correct at the time of their authorship but have since diverged
-(`test_p5a_tool_selection`, `test_p7d_tool_coverage×2`, `test_p8b_tool_reach`).
-These are pre-existing failures that do not indicate a regression in production
-code. Catalog evolution is intentional; test assertions are not automatically
-updated.  
-*Required action:* Update test count assertions when next publishing a catalog
-change.  
-`MANUFACTURING_CATALOG_TEST_DRIFT=4 · PRE_EXISTING=YES`
+**KL-55 — Manufacturing catalog test assertions — RESOLVED (Pre-Release Blocker Closure)**  
+~~Several tests assert superseded catalog state~~  
+27 stale test assertions updated across 7 test files to reflect beta.10 canonical
+catalog state (63 tools / 21 drills / 11 Sandvik 860-1) and STEP intake readiness
+(STEP_IMPORT_READY=True, BREP_TOPOLOGY_READY=True, FEATURE_EXTRACTION_READY=True,
+_3d_pipeline_readiness PARTIAL not NOT_IMPLEMENTED). guhring-5514-0900
+shank_diameter_mm documented as pending DIN 6537 K confirmation.  
+`STALE_TESTS_FIXED=27 · KL55_STATUS=RESOLVED · 159 PASS in 7 stale test files`

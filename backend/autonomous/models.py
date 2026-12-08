@@ -193,7 +193,8 @@ class CuttingParameterRecord:
     feed_mm_min: float | None = None
     ap_mm: float | None = None
     ae_mm: float | None = None
-    source: str = "NOT_PROVIDED"         # catalog | engineering_library | validated_rule | user_input
+    # catalog | engineering_library | validated_rule | user_input
+    source: str = "NOT_PROVIDED"
     provenance: str = "NOT_PROVIDED"
     # Machine limit clamping
     rpm_raw: float | None = None
