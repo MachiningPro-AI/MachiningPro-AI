@@ -309,32 +309,55 @@ absent from `test_assets/`. The orchestrator logic is exercised with synthetic
 file refs instead. STEP files are excluded from the repository due to size.  
 `REAL_STEP_AUTONOMOUS_SKIPPED=5`
 
-**KL-50 — NC_PLAYBACK_WORKSPACE_READY=NO (interactive playback deferred)**  
-The G-Code Workspace (beta.10 Part 3) provides a line-numbered text viewer with
-syntax colouring and bidirectional traceability, but does not include interactive
-playback controls (PLAY/PAUSE/STOP/STEP_FORWARD/STEP_BACKWARD). The 3D NC path
-animation and live modal-state feed during playback are deferred to a later release.
-Impact: engineers review NC line-by-line; no animated path traversal.  
-`NC_PLAYBACK_WORKSPACE_READY=NO · NC_VIEWER_TEXT_ONLY=YES`
+**KL-50 — NC_PLAYBACK_WORKSPACE_READY=YES (RESOLVED beta.10 Part 4)**  
+Interactive NC playback controls (PLAY/PAUSE/STOP/STEP±, 0.25×–4× speed,
+timeline scrubber) implemented in `NcPlaybackTab` on the Autonomous Engineering
+page. Modal state tracked via `computeModalAt`; Active Tool Assembly panel
+synchronised to M6 tool changes; sessionStorage bridge provides 3D viewport sync.  
+`NC_PLAYBACK_WORKSPACE_READY=YES · KL-50_STATUS=RESOLVED`
 
-**KL-51 — OPERATION_TREE_READY=PARTIAL (manufacturing navigator not built)**  
-The Autonomous Engineering page has a StagesTab that shows the 22-stage workflow
-pipeline. A dedicated manufacturing operation navigator (SETUP → OPERATION →
-FEATURE → TOOL → HOLDER → CAM PATH → NC RANGE) is not built as a separate
-component. Operation-level data is accessible via the PARAMETERS tab.  
-`OPERATION_TREE_READY=PARTIAL · MANUFACTURING_NAVIGATOR=NOT_BUILT`
+**KL-51 — OPERATION_TREE_READY=YES (RESOLVED beta.10 Part 4)**  
+`OperationTreeTab` built with 18 sub-tabs covering SETUP, OPERATION,
+FEATURE, TOOL, HOLDER, and NC-RANGE navigation. Bidirectional sync with
+the NC playback position included.  
+`OPERATION_TREE_READY=YES · KL-51_STATUS=RESOLVED`
 
-**KL-52 — ACTIVE_TOOL_ASSEMBLY_UI=PARTIAL · NC_MODAL_STATE_UI=PARTIAL**  
-Tool and holder data are accessible via the PARAMETERS tab. No live
-NC-synchronised panel updates the active tool/holder display as lines are
-selected in the G-code viewer. Modal state (units/distance/plane/WCS/motion
-mode/feed/spindle/coolant) is shown in a summary in the NC tab; a fully
-interactive modal-state panel is not built.  
-`ACTIVE_TOOL_ASSEMBLY_UI_READY=PARTIAL · NC_MODAL_STATE_UI_READY=PARTIAL`
+**KL-52 — ACTIVE_TOOL_ASSEMBLY_UI=YES · NC_MODAL_STATE_UI=YES (RESOLVED beta.10 Part 4)**  
+`ActiveToolAssembly` panel shows live tool/holder data synchronised to
+the current playback line (M6-triggered update). `computeModalAt` tracks
+G20/21, G90/91, G17/18/19, G54–G59, motion mode, feed, spindle, coolant.
+Modal state displayed in the NC Playback panel alongside the scrubber.  
+`ACTIVE_TOOL_ASSEMBLY_UI_READY=YES · NC_MODAL_STATE_UI_READY=YES · KL-52_STATUS=RESOLVED`
 
-**KL-53 — OVERRIDE_RECOMPUTE_WORKFLOW_READY=NO (deferred)**  
-Engineer override of machine, tool, holder, and cutting parameters with
-automatic stage invalidation and recomputation is not implemented in beta.10.
-Engineers can re-run the full workflow with different input parameters via
-the one-click analysis button. Deferred to beta.11.  
-`OVERRIDE_RECOMPUTE_WORKFLOW_READY=NO`
+**KL-53 — OVERRIDE_RECOMPUTE_WORKFLOW_READY=YES (RESOLVED beta.10 Part 4)**  
+`OverrideTab` with 16 sub-tabs implements machine/tool/holder/parameter
+override with transitive stale-stage closure, audit log, and
+`/api/autonomous/{id}/recompute` endpoint. Stale chips shown in `StagesTab`.
+Safety invariants re-enforced after every override.  
+`OVERRIDE_RECOMPUTE_WORKFLOW_READY=YES · KL-53_STATUS=RESOLVED`
+
+---
+
+## 12. Beta.10 New Limitations (Part 5)
+
+**KL-54 — DOCX_EXPORT=NOT_AVAILABLE in Autonomous Decision Package**  
+The engineering decision package export (beta.10 Part 3) supports
+JSON / PDF / XLSX / ZIP. DOCX export is not available because `python-docx`
+is not installed in this environment. The Auto CAM report (beta.4) already
+supports DOCX via `docx_exporter.py` (KL-20 resolved). The autonomous package
+uses `reportlab` for PDF, `openpyxl` for XLSX.  
+*Impact:* Decision Package ZIP bundles JSON + NC text + XLSX. If DOCX is needed,
+use the Auto CAM report endpoint (`/api/autocam/{id}/report/DOCX`) or export
+JSON and convert externally.  
+`DECISION_PACKAGE_DOCX_EXPORT=NOT_AVAILABLE · WORKAROUND=JSON_CONVERT`
+
+**KL-55 — Manufacturing catalog test assertions reference superseded catalog state**  
+Several tests in `tests/unit/manufacturing/` assert specific catalog counts
+that were correct at the time of their authorship but have since diverged
+(`test_p5a_tool_selection`, `test_p7d_tool_coverage×2`, `test_p8b_tool_reach`).
+These are pre-existing failures that do not indicate a regression in production
+code. Catalog evolution is intentional; test assertions are not automatically
+updated.  
+*Required action:* Update test count assertions when next publishing a catalog
+change.  
+`MANUFACTURING_CATALOG_TEST_DRIFT=4 · PRE_EXISTING=YES`

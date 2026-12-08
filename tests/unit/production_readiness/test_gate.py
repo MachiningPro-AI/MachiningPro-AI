@@ -229,9 +229,9 @@ class TestRunProductionReadinessGate:
         assert "T" in report.generated_at
         assert report.generated_at.endswith("Z")
 
-    def test_version_is_beta9(self):
+    def test_version_is_beta10(self):
         report = run_production_readiness_gate()
-        assert report.version == "1.0.0-beta.9"
+        assert report.version == "1.0.0-beta.10"
 
     def test_as_dict_serializable(self):
         import json  # noqa: PLC0415

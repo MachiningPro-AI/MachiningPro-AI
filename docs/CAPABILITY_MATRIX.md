@@ -1,5 +1,5 @@
 # MachiningPro AI — Capability Matrix
-Version: 1.0.0-beta.10 | Date: 2026-12-07
+Version: 1.0.0-beta.10 | Date: 2026-12-08 (Part 5 E2E Acceptance)
 
 | Capability | Status | Notes |
 |------------|--------|-------|
@@ -98,7 +98,7 @@ Version: 1.0.0-beta.10 | Date: 2026-12-07
 | Collision + Machine Verification UI (beta.10/P3) | ENGINEERING_PREVIEW | 8-pair collision matrix; kinematic status (linear/rotary/singularity/continuity/envelope) |
 | Production Readiness UI (beta.10/P3) | ENGINEERING_PREVIEW | PRODUCTION_READY=NO banner; 9 readiness categories; blockers + warnings |
 | Engineering Decision Package UI (beta.10/P3) | ENGINEERING_PREVIEW | 24-section package; executive summary; engineer review (5 states); JSON/PDF/XLSX/ZIP export; DOCX=NOT_AVAILABLE |
-| NC Playback Workspace | NOT_IMPLEMENTED | PLAY/PAUSE/STOP/STEP controls deferred; text viewer only; KL-50 |
-| Operation Tree Navigator | PARTIAL | StagesTab covers workflow pipeline; manufacturing SETUP→OPERATION navigator not built; KL-51 |
-| Active Tool Assembly Panel | PARTIAL | Tool data in ParametersTab; no NC-synchronised live panel; KL-52 |
-| Override / Recompute Workflow | NOT_IMPLEMENTED | Deferred to beta.11; KL-53 |
+| NC Playback Workspace (beta.10/P4) | ENGINEERING_PREVIEW | PLAY/PAUSE/STOP/STEP±; 0.25×–4× speed; timeline scrubber; computeModalAt; ActiveToolAssembly; sessionStorage 3D sync; KL-50 RESOLVED |
+| Operation Tree Navigator (beta.10/P4) | ENGINEERING_PREVIEW | 18-tab OperationTreeTab; SETUP→OP→FEATURE/TOOL/HOLDER/NC-RANGE; bidirectional sync; KL-51 RESOLVED |
+| Active Tool Assembly Panel (beta.10/P4) | ENGINEERING_PREVIEW | M6-triggered live tool/holder display; NC-synchronised; KL-52 RESOLVED |
+| Override / Recompute Workflow (beta.10/P4) | ENGINEERING_PREVIEW | OverrideTab 16-tab; transitive stale closure; audit log; /recompute endpoint; safety invariants re-enforced; KL-53 RESOLVED |
