@@ -79,10 +79,10 @@ RUFF=CLEAN
 | Cutting diameter | 9.0 mm |
 | Flute length | 47.0 mm |
 | Overall length | 89.0 mm |
-| Shank diameter | None (not confirmed per HARD RULE 4) |
+| Shank diameter | 10.0 mm (d2 h6 = 10.00 mm — Gühring official catalog, Article 5514, d1=9.000 mm; d2 ≠ d1) |
 | Point angle | 140° |
 | Through coolant | No (RT 100 U series = without through coolant) |
-| Source | guhring.com product page (EDP 9055140090000) + MSC Direct UK GUR-14600J |
+| Source | guhring.com product page (EDP 9055140090000) + MSC Direct UK GUR-14600J + Gühring official catalog (Article 5514) |
 
 ### sandvik-860-1-2000-055a1-pm — 20.0mm Sandvik CoroDrill 860-1
 

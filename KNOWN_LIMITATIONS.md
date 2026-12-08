@@ -353,6 +353,17 @@ DOCX, CSV, ZIP. DOCX bundles into ZIP archive. API endpoint updated to support
 27 stale test assertions updated across 7 test files to reflect beta.10 canonical
 catalog state (63 tools / 21 drills / 11 Sandvik 860-1) and STEP intake readiness
 (STEP_IMPORT_READY=True, BREP_TOPOLOGY_READY=True, FEATURE_EXTRACTION_READY=True,
-_3d_pipeline_readiness PARTIAL not NOT_IMPLEMENTED). guhring-5514-0900
-shank_diameter_mm documented as pending DIN 6537 K confirmation.  
+_3d_pipeline_readiness PARTIAL not NOT_IMPLEMENTED).  
 `STALE_TESTS_FIXED=27 · KL55_STATUS=RESOLVED · 159 PASS in 7 stale test files`
+
+---
+
+**KL-56 — guhring-5514-0900 shank_diameter_mm — RESOLVED (KL56 Primary Source Closure)**  
+**Severity:** LOW → RESOLVED  
+**Commit:** (beta.10 KL56 closure)
+
+guhring-5514-0900 (Gühring RT 100 U, 9.000 mm): shank diameter confirmed from
+Gühring official catalog (Article 5514). d2 h6 = 10.00 mm. Note: d2 ≠ d1 for this
+size (shank oversized at 10.0 mm vs. 9.0 mm cutting diameter). Catalog record,
+regression test, and qualification documentation updated.  
+`shank_diameter_mm=10.0 · KL56_STATUS=RESOLVED · LOW_BLOCKERS=0`

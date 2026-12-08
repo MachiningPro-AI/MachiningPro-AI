@@ -412,11 +412,12 @@ class TestPhase10ANineMMDrillCatalog:
         rec = next(t for t in tools if t.stable_id == "guhring-5514-0900")
         assert rec.overall_length_mm == 89.0
 
-    def test_9mm_guhring_shank_diameter_none(self):
-        # Shank diameter NOT confirmed for exact 9.000mm — HARD RULE 4 forbids inference
+    def test_9mm_guhring_shank_diameter_10mm(self):
+        # d2 h6 = 10.00 mm — confirmed from Gühring official catalog
+        # (Article 5514, d1=9.000 mm). d2 ≠ d1 for this size.
         tools = get_catalog()
         rec = next(t for t in tools if t.stable_id == "guhring-5514-0900")
-        assert rec.shank_diameter_mm is None
+        assert rec.shank_diameter_mm == 10.0
 
     def test_9mm_guhring_no_through_coolant(self):
         # RT 100 U series = without through coolant

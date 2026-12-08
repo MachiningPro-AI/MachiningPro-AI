@@ -35,7 +35,8 @@ from backend.manufacturing.verification_adapter import (
 
 TOOLS_WITH_FLUTE_LENGTH_BEFORE = 12
 TOOLS_WITH_FLUTE_LENGTH_AFTER = 12   # no change — no source data for Kennametal/Walter/Gühring
-UNSUPPORTED_TOOL_GEOMETRY_COUNT = 9  # Kennametal B221A (6) + Walter Titex DC150 (3) + Gühring (pending)
+# Kennametal B221A (6) + Walter Titex DC150 (3)
+UNSUPPORTED_TOOL_GEOMETRY_COUNT = 9
 
 
 # ---------------------------------------------------------------------------
@@ -130,12 +131,8 @@ class TestToolGeometryCoverage:
             )
 
     def test_all_drills_have_shank_diameter(self):
-        # guhring-5514-0900: shank_diameter_mm pending DIN 6537 K confirmation (KL-55)
-        _SHANK_PENDING = {"guhring-5514-0900"}
         drills = _get_drills()
         for d in drills:
-            if d.stable_id in _SHANK_PENDING:
-                continue
             assert d.shank_diameter_mm is not None, (
                 f"{d.stable_id} missing shank_diameter_mm"
             )

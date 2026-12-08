@@ -261,7 +261,7 @@ Stale stage counts (examples):
 |----|----------|-------------|
 | KL-54 | RESOLVED | DOCX export — fixed in pre-release blocker closure (raw OOXML) |
 | KL-55 | RESOLVED | Stale test assertions — 27 assertions updated to beta.10 canonical state |
-| KL-56 | LOW | guhring-5514-0900 shank_diameter_mm pending DIN 6537 K confirmation |
+| KL-56 | RESOLVED | guhring-5514-0900 shank_diameter_mm confirmed: d2 h6 = 10.00 mm (Gühring catalog, Article 5514; d2 ≠ d1) |
 
 ---
 
@@ -309,7 +309,7 @@ Existing beta.9 databases are forward-compatible. The autonomous workflow uses a
 | 5-axis simultaneous production verification | KL-42: IK PARTIAL |
 | Machine motion 3D playback animation | KL-43: deferred |
 | Digital twin 3D rendering | KL-44: deferred |
-| guhring-5514-0900 shank confirmed | KL-56: pending DIN 6537 K confirmation |
+| guhring-5514-0900 shank confirmed | KL-56: RESOLVED (d2 h6 = 10.00 mm) |
 | PFMEA | NOT_IMPLEMENTED |
 | SPC | NOT_IMPLEMENTED |
 | MES/ERP Integration | NOT_IMPLEMENTED |
@@ -324,7 +324,7 @@ PUBLIC_BETA_BLOCKERS=0
 CRITICAL_BLOCKERS=0
 HIGH_BLOCKERS=0
 MEDIUM_BLOCKERS=0
-LOW_BLOCKERS=1 (KL-56 guhring shank pending)
+LOW_BLOCKERS=0
 
 docs/qualification/V1_0_0_BETA_10_RELEASE_CANDIDATE_QUALIFICATION_01.md
 ```

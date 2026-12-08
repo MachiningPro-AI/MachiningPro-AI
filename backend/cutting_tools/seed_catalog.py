@@ -1578,8 +1578,8 @@ _RECORDS: list[CuttingToolCatalogRecord] = [
     # listing GUR-14600J (retrieved 2026-11-19).
     # Confirmed dimensions: flute 47 mm, OAL 89 mm, 140° point, 3×D depth ratio,
     # nano-FIREX PVD coating, DIN 6537 K shank form, NO through coolant.
-    # Shank diameter NOT confirmed from an exact-9.000 mm product page;
-    # field left None — do NOT infer from neighboring sizes (HARD RULE 4).
+    # d2 h6 = 10.00 mm — confirmed from Gühring official catalog (Article 5514,
+    # d1=9.000 mm). Note: d2 ≠ d1 for this size; shank is oversized at 10.0 mm.
     _make(
         stable_id="guhring-5514-0900",
         manufacturer="Gühring KG",
@@ -1596,7 +1596,7 @@ _RECORDS: list[CuttingToolCatalogRecord] = [
         coating="nano-FIREX",
         coating_type="PVD",
         cutting_diameter_mm=9.0,
-        shank_diameter_mm=None,
+        shank_diameter_mm=10.0,
         overall_length_mm=89.0,
         cutting_length_mm=47.0,
         flute_length_mm=47.0,
@@ -1610,7 +1610,8 @@ _RECORDS: list[CuttingToolCatalogRecord] = [
             "DIN 6537 K shank form; NO through coolant. "
             "Confirmed: guhring.com product page (EDP 9055140090000) + "
             "MSC Direct UK listing GUR-14600J. "
-            "Shank diameter not confirmed for exact 9.000 mm size — not inferred."
+            "d2 h6 = 10.00 mm confirmed from Gühring official catalog "
+            "(Article 5514, d1=9.000 mm); d2 ≠ d1 for this size."
         ),
     ),
 
