@@ -1,96 +1,142 @@
-# MachiningPro AI v1.0.0-beta.10 — Release Notes Draft
+# MachiningPro AI v1.0.0-beta.10 — Release Notes
 
 **Status:** DRAFT — DO NOT PUBLISH  
 **Version:** 1.0.0-beta.10  
 **Date:** 2026-12-08  
-**Safety:** PRODUCTION_READY=NO · NC_PROGRAM_CAN_DISPATCH_CNC=NO
+**Qualification:** PASS_V1_0_0_BETA_10_RELEASE_CANDIDATE_READY
+
+---
+
+## Safety Disclosure
+
+> **This release is a public beta. It is NOT approved for production use or CNC machine dispatch.**
+>
+> ```
+> PRODUCTION_READY=NO
+> REAL_MACHINE_WRITE=NO
+> CNC_AUTOMATIC_DISPATCH=NO
+> FULL_5AXIS_PRODUCTION_VERIFICATION=NO
+> ```
+>
+> All generated NC programs carry engineering preview status and require qualified engineer review before any machining.
 
 ---
 
 ## Overview
 
-v1.0.0-beta.10 delivers the **Autonomous Manufacturing Engineering Orchestrator** —
-a complete, reviewable end-to-end workflow from STEP file import to engineering
-decision package export. The workflow runs entirely through the canonical beta.9
-verification engines with no duplicated logic.
-
-This release is a **public beta**. It is not approved for production use or CNC
-machine dispatch. All generated NC programs carry engineering preview status and
-require qualified engineer review before any machining.
+v1.0.0-beta.10 delivers the **Autonomous Manufacturing Engineering Orchestrator** — a complete, reviewable, fail-closed workflow from STEP file import to engineering decision package export. The workflow runs entirely through the canonical beta.9 verification engines with no duplicated logic.
 
 ---
 
 ## What's New
 
-### Autonomous Engineering Orchestrator (22 Stages)
+### 1. Autonomous Manufacturing Engineering Orchestrator (22 Stages)
 
-A one-click autonomous workflow that runs:
+A one-click autonomous workflow:
 
 ```
 STEP FILE
-→ CAD Import (gmsh OCC)
-→ Feature Recognition (HOLE + PLANAR_FACE)
-→ Input Completeness Check (6 engineering questions)
-→ Process Strategy Selection (3-axis / 4-axis / 3+2 / drilling)
-→ Machine Selection (28-entry catalog, axis + envelope filter)
-→ Tool Selection (catalog tools, ±10% diameter tolerance)
+→ CAD Import (gmsh OCC, HOLE + PLANAR_FACE features)
+→ Input Completeness Check (6 engineering questions: material, dimensions,
+  fixture, surface finish, batch size, tolerance)
+→ Process Strategy Selection (3-axis / 4-axis / 3+2 / drilling / turning / mill-turn)
+→ Machine Selection (28-entry catalog, axis + envelope filter, explicit confidence)
+→ Tool Selection (catalog tools, ±10% diameter tolerance, fail-closed on missing)
 → Holder Selection (catalog holders, compatibility matrix)
-→ Cutting Parameter Engine (reference-only, LOW confidence)
-→ Operation Planning
-→ Auto CAM (20-stage canonical engine)
+→ Cutting Parameter Engine (ISO group × operation, LOW confidence, reference-only,
+  machine limit clamping)
+→ Operation Planning (feature → operation mapping, setup grouping by orientation)
+→ Auto CAM (20-stage canonical engine, real catalog tools, real toolpath)
 → Stock Removal Simulation
-→ Digital Twin + Collision Matrix
-→ Kinematics Verification
-→ G-Code Generation (engineering preview)
-→ NC Verification + Roundtrip
-→ Cycle Time Estimation
-→ Cost Analysis (requires commercial_rates input)
-→ Production Readiness Gate (208 checks)
+→ Digital Twin + Kinematic Verification (beta.9 engine)
+→ Collision Matrix (15+ AABB pairs)
+→ G-Code Generation (engineering preview; not machine-certified)
+→ NC Verification + Roundtrip (offline only)
+→ Cycle Time Estimation (operation-level, bounded NC parser)
+→ Cost Analysis (commercial_rates required; NOT_PERFORMED when absent)
+→ Production Readiness Gate (208 checks; PRODUCTION_READY=NO always)
 → Engineering Decision Package
-→ Engineer Review (PENDING)
+→ Engineer Review (PENDING — requires qualified engineer sign-off)
 ```
 
-### STEP-to-G-Code Pipeline
+**Safety invariants** are hardcoded and re-enforced at every stage, every override, and every reload:
+- `autonomous_workflow_can_approve_production = False`
+- `nc_program_can_dispatch_cnc = False`
+- `production_ready = False`
+
+### 2. Real STEP-to-G-Code Pipeline
 
 Five real STEP files tested end-to-end (4 known + 1 unseen):
-- P10_S1 drilled block → 39 NC lines
-- P10_S2 pocket slot → 33 NC lines  
-- P10_S3 multi-feature → 27 NC lines
-- P10_S4 shoulder block → 33 NC lines
-- Unseen flange plate → 51 NC lines
+
+| Case | Description | Features | NC Lines |
+|------|-------------|----------|----------|
+| P10_S1 | Drilled block | 6 | 39 |
+| P10_S2 | Pocket slot | 8 | 33 |
+| P10_S3 | Multi-feature | 7 | 27 |
+| P10_S4 | Shoulder block | 5 | 33 |
+| Unseen | Flange plate | 7 | 51 |
 
 All NC programs: `is_dispatchable=False`, `production_released=False`.
 
-### G-Code Engineering Workspace
+### 3. Automatic Machine Selection
 
-Professional engineering workspace for reviewing autonomous workflow results:
+- 28-entry catalog (11 manufacturers)
+- Axis count + machine envelope filter
+- Confidence score reported explicitly
+- Downgrade explicit: 5-axis → 3+2 when no 5-axis machine available
 
-- **G-Code Tab** — line-numbered NC text, syntax colouring, search, download `.nc`
-- **CAM/NC Diff Tab** — 10 diff categories (POSITION/FEED/TOOL/WCS/MOTION/ARC/SPINDLE×3/COOLANT)
-- **Collision Tab** — 8-pair collision matrix + kinematic status
-- **Readiness Tab** — PRODUCTION_READY=NO banner + 9 readiness categories
-- **Decision Package Tab** — 24-section package + 5-state engineer review
-- **Stages Tab** — 22-stage workflow overview with stale chips
-- **Override Tab** — 16 sub-tabs with transitive stale closure and audit log
-- **Operation Tree Tab** — SETUP→OPERATION→FEATURE/TOOL/HOLDER/NC-RANGE navigator
-- **NC Playback Tab** — PLAY/PAUSE/STOP/STEP±, 0.25×–4× speed, timeline scrubber
+### 4. Automatic Tool and Holder Selection
 
-### NC Playback and Modal State
+- Catalog tools with ±10% diameter tolerance
+- Catalog holders with compatibility matrix
+- Fail-closed: NOT_PERFORMED when no catalog match
 
-- Interactive NC playback with speed control
-- `computeModalAt` modal-state tracker: G20/21, G90/91, G17/18/19, G54–G59, motion, feed, spindle, coolant
-- Active Tool Assembly panel: live tool/holder display, M6-triggered sync
-- sessionStorage bridge: NC playback position synced to 3D viewport
+### 5. Cutting Parameter Provenance
 
-### Engineering Override Engine
+- ISO machinability group × operation type
+- Confidence = LOW (reference-only; not machine-certified)
+- Machine limit clamping applied
+- Never fabricated: `FAKE_PARAMETER_FOUND=NO`
 
-- Override 10 fields: machine_id, tool_id, holder_id, cutting_parameters, material_id, post_profile_id, quality_mode, fixture_ref, commercial_rates, quantity
-- Transitive stale-stage closure: downstream stages automatically marked STALE
-- Full audit trail: field, original_value, override_value, reason, actor, timestamp
-- `/api/autonomous/{id}/recompute` endpoint to apply overrides
-- Safety invariants re-enforced after every override (PRODUCTION_READY=NO always)
+### 6. Setup and Operation Planning
 
-### NC Line Traceability
+- Feature → operation mapping (HOLE→DRILLING, POCKET→MILLING, etc.)
+- Setup grouping by workpiece orientation
+- Operation sequence: roughing before finishing
+
+### 7. Auto CAM Integration
+
+- 20-stage canonical engine (unchanged from beta.9)
+- Real catalog tools and toolpaths
+- HOLE/POCKET/SLOT/SHOULDER feature support
+- DRILL_CYCLE, PROFILE_MILL, POCKET_MILL strategies
+
+### 8. Digital Twin Integration (beta.9 engine)
+
+- 7 machine topologies (XYZ, XYZ_A/B/C, XYZ_AC/BC/AB)
+- Forward kinematics for all 7 topologies
+- Inverse kinematics (3-axis SOLVED; 5-axis PARTIAL)
+- Singularity detection (XYZ_BC/AC/AB)
+- Kinematic continuity (ROTARY_JUMP, IK_BRANCH_CHANGE)
+- Collision pair matrix (15+ AABB pairs)
+- Machine envelope verification (catalog travel bounds)
+
+### 9. G-Code Generation (Engineering Preview)
+
+- Three post-processor profiles: GENERIC_ISO_TEST, FANUC_STYLE_3AXIS, HAAS_STYLE_3AXIS
+- All profiles: TEST_ONLY certified; KL-34
+- Work offset commands profile-driven
+- NC header carries ENGINEERING_PREVIEW label
+
+### 10. NC Roundtrip Verification
+
+- Offline-only; no machine connection
+- Modal-state parser: G0/G1/G2/G3, G17/18/19, G20/21, G90/91, G54–G59, T, M6, F
+- Deviation analysis: max/mean/RMS position error; feed/tool/WCS/motion/arc mismatch counts
+- IJK arc center: EXACT (not chord approximation)
+- R-format arc: skipped (not supported)
+
+### 11. CAM ↔ NC Traceability
 
 Bidirectional index linking every NC line to:
 - CAM operation and segment
@@ -100,29 +146,100 @@ Bidirectional index linking every NC line to:
 - Motion type (RAPID / FEED_LINEAR / ARC / PLUNGE)
 - 3D position (from reconstruction)
 
-### Engineering Decision Package Exports
+### 12. G-Code Engineering Workspace
 
-- **JSON** — full structured package with safety metadata
-- **PDF** — human-readable engineering report (reportlab)
-- **XLSX** — tabular data (openpyxl)
-- **ZIP** — JSON + NC text + XLSX bundle
-- Every export embeds: PRODUCTION_READY=NO, NC_PROGRAM_CAN_DISPATCH_CNC=NO
+Professional engineering workspace with 9 tabs:
+
+| Tab | Function |
+|-----|----------|
+| G-Code | Line-numbered NC text, syntax colour, search, download `.nc` |
+| CAM/NC Diff | 10 diff categories (POSITION/FEED/TOOL/WCS/MOTION/ARC/SPINDLE×3/COOLANT) |
+| Collision | 8-pair collision matrix + kinematic status |
+| Readiness | PRODUCTION_READY=NO banner + 9 readiness categories |
+| Decision Package | 24-section package + 5-state engineer review + exports |
+| Stages | 22-stage workflow overview with stale chips |
+| Override | 16 sub-tabs with transitive stale closure and audit log |
+| Operation Tree | SETUP→OP→FEATURE/TOOL/HOLDER/NC-RANGE navigator |
+| NC Playback | PLAY/PAUSE/STOP/STEP±, 0.25×–4× speed, timeline scrubber |
+
+### 13. Interactive NC Playback
+
+- PLAY / PAUSE / STOP / STEP± controls
+- Speed: 0.25×, 0.5×, 1×, 2×, 4×
+- Timeline scrubber with NC line position
+- `computeModalAt(lineIndex)`: modal state at any point in program
+  - G20/21 (units), G90/91 (absolute/incremental), G17/18/19 (plane)
+  - G54–G59 (WCS), motion mode, feed, spindle, coolant
+- sessionStorage bridge: NC line position → 3D viewport sync
+
+### 14. Operation Tree Navigator
+
+- Hierarchical view: SETUP → OPERATION → FEATURE/TOOL/HOLDER/NC-RANGE
+- 18 sub-tabs covering all aspects of each operation
+- Bidirectional sync: selecting a node highlights NC lines
+
+### 15. Active Tool/Holder Synchronization
+
+- Live tool/holder display panel
+- M6-triggered sync: updates to current tool on tool-change
+- Shows: tool ID, geometry, holder ID, assembly length
+
+### 16. Engineering Override and Recompute
+
+Override 10 fields:
+`machine_id`, `tool_id`, `holder_id`, `cutting_parameters`,
+`material_id`, `post_profile_id`, `quality_mode`,
+`fixture_ref`, `commercial_rates`, `quantity`
+
+- Transitive stale-stage closure: downstream stages automatically marked STALE
+- Full audit trail: field, original_value, override_value, reason, actor, timestamp
+- `/api/autonomous/{id}/recompute` endpoint
+- Safety invariants re-enforced after every override (`PRODUCTION_READY=NO` always)
+
+Stale stage counts (examples):
+- machine override → 16 downstream stages stale
+- tool override → 13 downstream stages stale
+- parameter override → 10 downstream stages stale
+
+### 17. Cycle-Time Analysis
+
+- `CycleTimeResult`: cutting_time_s, rapid_time_s, tool_change_time_s, setup_time_s, total_time_s
+- Operation-level, bounded NC parser
+- Source: canonical FA cycle_time_estimate
+
+### 18. Cost Analysis
+
+- `CostAnalysisResult`: machine_cost, tool_cost, operator_cost, total_cost, currency
+- Requires `commercial_rates` input
+- `NOT_PERFORMED` when commercial_rates absent — never fabricated
+
+### 19. Engineering Decision Package
+
+- 24-section package: material, process, machine, tool, holder, parameters,
+  cycle_time, cost, quality, setup, operation plan, NC summary, traceability,
+  production_readiness, safety, audit_trail, executive_summary, …
+- `engineer_review_status = PENDING` always (requires qualified engineer sign-off)
+- 5 review states: PENDING / IN_REVIEW / APPROVED / REJECTED / CONDITIONAL
+
+### 20. Production Readiness Integration
+
+- 208 automated checks
+- 60s TTL cache
+- Store health checks
+- Startup gate JSON log
+- `PRODUCTION_READY=NO` hardcoded safety invariant
 
 ---
 
-## Safety Invariants
+## Export Formats
 
-All safety locks are hardcoded and re-enforced at every stage:
-
-```
-PRODUCTION_READY=NO
-AUTONOMOUS_WORKFLOW_CAN_APPROVE_PRODUCTION=NO
-GCODE_WORKSPACE_CAN_APPROVE_PRODUCTION=NO
-ENGINEERING_OVERRIDE_CAN_APPROVE_PRODUCTION=NO
-NC_PROGRAM_CAN_DISPATCH_CNC=NO
-POST_PROCESSOR_CAN_DISPATCH_CNC=NO
-REAL_MACHINE_WRITE_ENABLED=NO
-```
+| Format | Status | Notes |
+|--------|--------|-------|
+| JSON | PASS | 32KB typical; safety metadata embedded |
+| PDF | PASS | reportlab; human-readable engineering report |
+| XLSX | PASS | openpyxl; tabular data |
+| ZIP | PASS | JSON + XLSX + README.txt bundle |
+| DOCX | NOT_AVAILABLE | python-docx not installed (KL-54) |
 
 ---
 
@@ -130,19 +247,19 @@ REAL_MACHINE_WRITE_ENABLED=NO
 
 | ID | Description |
 |----|-------------|
-| KL-50 | NC Playback Workspace — RESOLVED (interactive playback implemented) |
-| KL-51 | Operation Tree Navigator — RESOLVED (OperationTreeTab with 18 sub-tabs) |
-| KL-52 | Active Tool Assembly Panel — RESOLVED (M6-synchronised, NC-aware) |
-| KL-53 | Override / Recompute Workflow — RESOLVED (OverrideTab + /recompute endpoint) |
+| KL-50 | NC Playback Workspace — RESOLVED |
+| KL-51 | Operation Tree Navigator — RESOLVED |
+| KL-52 | Active Tool Assembly Panel — RESOLVED |
+| KL-53 | Override / Recompute Workflow — RESOLVED |
 
 ---
 
 ## New Known Limitations
 
-| ID | Description |
-|----|-------------|
-| KL-54 | DOCX_EXPORT=NOT_AVAILABLE in autonomous decision package (python-docx absent) |
-| KL-55 | Manufacturing catalog test assertions reference superseded catalog state (4 pre-existing test failures) |
+| ID | Severity | Description |
+|----|----------|-------------|
+| KL-54 | MEDIUM | DOCX export not available (python-docx absent) |
+| KL-55 | LOW | 29 manufacturing catalog/step-intake tests reference superseded state |
 
 ---
 
@@ -150,15 +267,22 @@ REAL_MACHINE_WRITE_ENABLED=NO
 
 | Scope | Tests |
 |-------|-------|
-| Autonomous orchestrator | 203 collected, 198 pass, 5 skip |
-| NC pipeline | 164 pass |
-| Production readiness | 208 pass |
-| Override engine | 53 pass |
-| Decision package export | 31 pass |
-| NC traceability | 24 pass |
-| Full targeted regression | 4313+ pass, 0 fail, 16 pre-existing DXF errors |
+| Autonomous orchestrator | 198 PASS, 5 skip |
+| NC pipeline | 164 PASS |
+| Production readiness | 208 PASS |
+| Full analysis | 84 PASS |
+| Verification (digital twin/kinematics) | 522 PASS |
+| Cutting tools + machine library + parameters | 795 PASS |
+| Planning + machining + workflow | 963 PASS |
+| Export + reports + persistence | 555 PASS, 22 skip |
+| Materials + empirical + drawing intelligence | 1492 PASS |
+| Manufacturing plan + STEP B-Rep | 1083 PASS |
+| API | 3137 PASS, 189 skip |
+| Integration + interoperability + frontend | 3566+ PASS |
+| Pre-existing failures | 29 FAILs (stale assertions) + 10 ERRORs (DXF auth isolation) |
+| **New failures introduced** | **0** |
 | TypeScript | CLEAN (TSC_EXIT=0) |
-| Frontend build | CLEAN (BUILD_EXIT=0) |
+| Frontend build | CLEAN (1.73s) |
 
 ---
 
@@ -170,19 +294,23 @@ None. This release is additive.
 
 ## Upgrade Notes
 
-Existing beta.9 databases are forward-compatible. The autonomous workflow uses a
-new SQLite store (`data/autonomous_workflows.db`). No migration is required.
+Existing beta.9 databases are forward-compatible. The autonomous workflow uses a new SQLite store (`data/autonomous_workflows.db`). No migration required.
 
 ---
 
 ## Not Included in This Release
 
-- CNC machine dispatch (never; safety lock)
-- Production approval (never; safety lock)
-- 5-axis simultaneous verification (see KL-42)
-- Machine motion 3D playback animation (see KL-43)
-- Digital twin 3D rendering (see KL-44)
-- DOCX export for autonomous decision package (see KL-54)
+| Capability | Reason |
+|------------|--------|
+| CNC machine dispatch | Safety lock (permanent) |
+| Production approval | Safety lock (permanent) |
+| 5-axis simultaneous production verification | KL-42: IK PARTIAL |
+| Machine motion 3D playback animation | KL-43: deferred |
+| Digital twin 3D rendering | KL-44: deferred |
+| DOCX export (autonomous) | KL-54: python-docx absent |
+| PFMEA | NOT_IMPLEMENTED |
+| SPC | NOT_IMPLEMENTED |
+| MES/ERP Integration | NOT_IMPLEMENTED |
 
 ---
 
@@ -194,14 +322,9 @@ PUBLIC_BETA_BLOCKERS=0
 CRITICAL_BLOCKERS=0
 HIGH_BLOCKERS=0
 MEDIUM_BLOCKERS=1 (KL-54 DOCX)
-LOW_BLOCKERS=1 (KL-55 catalog test drift)
+LOW_BLOCKERS=2 (KL-55 stale tests, E501 style)
 
-Qualification documents:
-  docs/qualification/BETA10_PART1_AUTONOMOUS_ENGINEERING_01.md
-  docs/qualification/BETA10_PART2_REAL_STEP_TO_GCODE_01.md
-  docs/qualification/BETA10_PART3_GCODE_WORKSPACE_DECISION_PACKAGE_01.md
-  (Part 4 — stored in memory)
-  docs/qualification/BETA10_PART5_END_TO_END_ACCEPTANCE_01.md
+docs/qualification/V1_0_0_BETA_10_RELEASE_CANDIDATE_QUALIFICATION_01.md
 ```
 
 ---

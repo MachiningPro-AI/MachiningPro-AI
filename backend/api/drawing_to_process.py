@@ -14,8 +14,6 @@ Security invariants preserved:
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
-from typing import Any
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -38,9 +36,6 @@ from backend.drawing_intelligence.requirements import (
     SurfaceFinishRequirement,
     ThreadRequirement,
 )
-from backend.drawing_intelligence.route_generator import RouteGenerator
-from backend.drawing_intelligence.route_scoring import score_routes
-
 router = APIRouter(prefix="/api/drawing-to-process", tags=["drawing-to-process"])
 
 _DISCLAIMER = (

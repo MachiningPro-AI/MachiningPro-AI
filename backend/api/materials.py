@@ -25,8 +25,6 @@ from backend.materials.catalog import get_catalog
 from backend.materials.models import (
     MaterialDetail,
     MaterialListItem,
-    MaterialMachinabilityRecord,
-    MaterialRecord,
     MaterialSummary,
 )
 
