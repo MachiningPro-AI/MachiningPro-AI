@@ -396,3 +396,13 @@ DWG is a proprietary Autodesk binary format. No open-source canonical adapter ex
 Users must convert DWG to DXF via AutoCAD, LibreCAD, or ODA File Converter before import.
 *Impact:* 79 DWG files in the real dataset are classified UNSUPPORTED.
 *Status:* KNOWN_LIMITATION — DWG support requires a commercial or ODA-licensed adapter.
+
+**KL-57 RESOLVED (BETA11 Part 1) — IGES implicit delimiter now accepted**
+Root cause: OCC 7.x / gmsh IGES export emits `,,` at the start of the global section
+(implicit parameter delimiter), while the canonical parser previously required explicit
+`1H,` Hollerith form. Per IGES spec §2.2.4.4, absence of P1/P2 means defaults apply
+(',', ';'). The parser now accepts both explicit and implicit forms.
+*Impact:* STEP→IGES→reimport roundtrip now works for gmsh-generated IGES files.
+Geometry fidelity is SURFACE_BREP (entity types 108/142/144 — surfaces only; no
+B-Rep types 186/514 produced by gmsh).
+*Status:* RESOLVED — KL-57 closed.

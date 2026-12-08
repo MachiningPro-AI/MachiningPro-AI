@@ -396,15 +396,27 @@ def _parse_global(
     stream = "".join(record.payload for record in records)
     first = _hollerith_at(stream, 0)
     if first is None or len(first[0]) != 1:
-        raise IgesParseError("Global parameter delimiter declaration is invalid", section="G")
-    parameter_delimiter = first[0]
-    if first[1] >= len(stream) or stream[first[1]] != parameter_delimiter:
-        raise IgesParseError("Global parameter delimiter is not self-delimited", section="G")
-    second_start = first[1] + 1
-    second = _hollerith_at(stream, second_start)
-    if second is None or len(second[0]) != 1:
-        raise IgesParseError("Global record delimiter declaration is invalid", section="G")
-    record_delimiter = second[0]
+        # Implicit delimiter: IGES spec allows P1/P2 to be omitted; absence means
+        # use the defaults (',' and ';').  OpenCASCADE 7.x and gmsh emit ',,' here.
+        if not stream.startswith(","):
+            raise IgesParseError(
+                "Global parameter delimiter declaration is invalid", section="G"
+            )
+        parameter_delimiter = ","
+        record_delimiter = ";"
+    else:
+        parameter_delimiter = first[0]
+        if first[1] >= len(stream) or stream[first[1]] != parameter_delimiter:
+            raise IgesParseError(
+                "Global parameter delimiter is not self-delimited", section="G"
+            )
+        second_start = first[1] + 1
+        second = _hollerith_at(stream, second_start)
+        if second is None or len(second[0]) != 1:
+            raise IgesParseError(
+                "Global record delimiter declaration is invalid", section="G"
+            )
+        record_delimiter = second[0]
     tokens = _tokenize_parameter_stream(
         stream,
         parameter_delimiter,

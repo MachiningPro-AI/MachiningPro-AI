@@ -114,7 +114,7 @@ class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
 
-app = FastAPI(title="MachiningPro AI", version="1.0.0-beta.10")
+app = FastAPI(title="MachiningPro AI", version="1.0.0-beta.11")
 
 # Security headers — X-Content-Type-Options, X-Frame-Options, CSP, HSTS(HTTPS only)
 app.add_middleware(SecurityHeadersMiddleware)

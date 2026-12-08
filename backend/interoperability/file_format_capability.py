@@ -1,19 +1,16 @@
 """File format capability registry — single canonical source for format support.
 
-Phase AW: Backend capability API used by frontend to display supported/unsupported
-formats without duplicating the capability table.
-
-Phase AX: Import error UX — user-facing messages that explain:
-  - What was read
-  - What was not read
-  - Why
-  - What capabilities remain available
+Phase AW/AX: Backend capability API + import error UX.
+Phase B (BETA11): Extended with FORMAT_CLASS, IMPORT_MODE, GEOMETRY_FIDELITY,
+  ASSEMBLY_CAPABLE, PMI_CAPABLE, MANUFACTURING_ANALYSIS_ELIGIBLE,
+  DEPENDENCY_STATUS, LICENSE_REQUIREMENT per canonical model spec.
 
 HARD RULES:
   - PARTIAL is not shown as SUPPORTED.
   - UNSUPPORTED is never silently skipped — always reported to the user.
   - No raw Python exception as the primary user message.
   - Safety invariants unchanged by format support state.
+  - Never represent converted geometry as native exact geometry.
 """
 
 from __future__ import annotations
@@ -33,44 +30,77 @@ NOT_VERIFIABLE = "NOT_VERIFIABLE"
 OPTIONAL_DEPENDENCY = "OPTIONAL_DEPENDENCY"
 
 # ---------------------------------------------------------------------------
+# Format class constants (Phase B)
+# ---------------------------------------------------------------------------
+
+FORMAT_CLASS_SOLID_MODEL = "SOLID_MODEL"
+FORMAT_CLASS_SURFACE_MODEL = "SURFACE_MODEL"
+FORMAT_CLASS_MESH = "MESH"
+FORMAT_CLASS_2D_DRAWING = "2D_DRAWING"
+FORMAT_CLASS_DOCUMENT = "DOCUMENT"
+FORMAT_CLASS_NC = "NC_PROGRAM"
+FORMAT_CLASS_DATA = "DATA"
+FORMAT_CLASS_ARCHIVE = "ARCHIVE"
+
+# ---------------------------------------------------------------------------
 # Data model
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class FormatCapability:
-    """Capability record for one file format."""
+    """Capability record for one file format — canonical Phase B model."""
 
     format_id: str
     display_name: str
     extensions: list[str]
 
-    # Core support
-    import_status: str
-    parse_status: str
-    view_status: str
+    # Phase B: format class and modes
+    format_class: str = FORMAT_CLASS_SOLID_MODEL
+    import_mode: str = SUPPORTED
+    view_mode: str = SUPPORTED
+    geometry_fidelity: str = "EXACT_BREP"
 
-    # Geometry
-    brep_status: str
-    mesh_status: str
-    drawing_status: str
+    # Core support
+    import_status: str = SUPPORTED
+    parse_status: str = SUPPORTED
+    view_status: str = SUPPORTED
+
+    # Phase B: capability flags
+    brep_capable: str = SUPPORTED
+    mesh_capable: str = NOT_APPLICABLE
+    drawing_capable: str = NOT_APPLICABLE
+    assembly_capable: str = PARTIAL
+    pmi_capable: str = NOT_APPLICABLE
+    feature_recognition_capable: str = SUPPORTED
+    manufacturing_analysis_eligible: str = SUPPORTED
+
+    # Legacy geometry fields (kept for backward compat)
+    brep_status: str = SUPPORTED
+    mesh_status: str = NOT_APPLICABLE
+    drawing_status: str = NOT_APPLICABLE
 
     # Analysis
-    feature_recognition: str
-    dimension_extraction: str
-    gdt_status: str
+    feature_recognition: str = SUPPORTED
+    dimension_extraction: str = PARTIAL
+    gdt_status: str = NOT_APPLICABLE
 
     # Manufacturing pipeline
-    cam_eligible: str
-    simulation_eligible: str
-    digital_twin_eligible: str
-    nc_eligible: str
-    roundtrip_status: str
+    cam_eligible: str = SUPPORTED
+    simulation_eligible: str = SUPPORTED
+    digital_twin_eligible: str = SUPPORTED
+    nc_eligible: str = SUPPORTED
+    roundtrip_status: str = SUPPORTED
+
+    # Phase B: dependency and license
+    dependency_status: str = SUPPORTED
+    license_requirement: str = "NONE"
 
     # Metadata
     dependencies: list[str] = field(default_factory=list)
     deployment_status: str = SUPPORTED
     limitations: list[str] = field(default_factory=list)
+    current_limitations: list[str] = field(default_factory=list)
     upgrade_path: str = ""
 
     def is_any_import_capable(self) -> bool:
@@ -84,9 +114,20 @@ class FormatCapability:
             "format_id": self.format_id,
             "display_name": self.display_name,
             "extensions": self.extensions,
+            "format_class": self.format_class,
+            "import_mode": self.import_mode,
+            "view_mode": self.view_mode,
+            "geometry_fidelity": self.geometry_fidelity,
             "import": self.import_status,
             "parse": self.parse_status,
             "view": self.view_status,
+            "brep_capable": self.brep_capable,
+            "mesh_capable": self.mesh_capable,
+            "drawing_capable": self.drawing_capable,
+            "assembly_capable": self.assembly_capable,
+            "pmi_capable": self.pmi_capable,
+            "feature_recognition_capable": self.feature_recognition_capable,
+            "manufacturing_analysis_eligible": self.manufacturing_analysis_eligible,
             "brep": self.brep_status,
             "mesh": self.mesh_status,
             "drawing": self.drawing_status,
@@ -98,9 +139,11 @@ class FormatCapability:
             "digital_twin_eligible": self.digital_twin_eligible,
             "nc_eligible": self.nc_eligible,
             "roundtrip": self.roundtrip_status,
+            "dependency_status": self.dependency_status,
+            "license_requirement": self.license_requirement,
             "dependencies": self.dependencies,
             "deployment_status": self.deployment_status,
-            "limitations": self.limitations,
+            "limitations": self.limitations or self.current_limitations,
             "upgrade_path": self.upgrade_path,
             "is_import_capable": self.is_any_import_capable(),
             "is_manufacturing_eligible": self.is_manufacturing_eligible(),
@@ -116,9 +159,20 @@ _REGISTRY: list[FormatCapability] = [
         format_id="STEP-GENERIC",
         display_name="STEP (ISO 10303 AP203/AP214/AP242)",
         extensions=[".step", ".stp"],
+        format_class=FORMAT_CLASS_SOLID_MODEL,
+        import_mode=SUPPORTED,
+        view_mode=SUPPORTED,
+        geometry_fidelity="EXACT_BREP",
         import_status=SUPPORTED,
         parse_status=SUPPORTED,
         view_status=SUPPORTED,
+        brep_capable=SUPPORTED,
+        mesh_capable=SUPPORTED,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=SUPPORTED,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=SUPPORTED,
+        manufacturing_analysis_eligible=SUPPORTED,
         brep_status=SUPPORTED,
         mesh_status=SUPPORTED,
         drawing_status=NOT_APPLICABLE,
@@ -130,6 +184,8 @@ _REGISTRY: list[FormatCapability] = [
         digital_twin_eligible=SUPPORTED,
         nc_eligible=SUPPORTED,
         roundtrip_status=SUPPORTED,
+        dependency_status=SUPPORTED,
+        license_requirement="NONE",
         dependencies=["gmsh>=4.15.2"],
         limitations=[
             "PMI/GD&T annotations not extracted",
@@ -140,9 +196,20 @@ _REGISTRY: list[FormatCapability] = [
         format_id="IGES",
         display_name="IGES (ASME Y14.26)",
         extensions=[".iges", ".igs"],
+        format_class=FORMAT_CLASS_SURFACE_MODEL,
+        import_mode=SUPPORTED,
+        view_mode=PARTIAL,
+        geometry_fidelity="SURFACE_BREP",
         import_status=SUPPORTED,
         parse_status=SUPPORTED,
         view_status=PARTIAL,
+        brep_capable=PARTIAL,
+        mesh_capable=PARTIAL,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=NOT_APPLICABLE,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=PARTIAL,
+        manufacturing_analysis_eligible=PARTIAL,
         brep_status=PARTIAL,
         mesh_status=PARTIAL,
         drawing_status=NOT_APPLICABLE,
@@ -154,11 +221,13 @@ _REGISTRY: list[FormatCapability] = [
         digital_twin_eligible=PARTIAL,
         nc_eligible=PARTIAL,
         roundtrip_status=PARTIAL,
+        dependency_status=SUPPORTED,
+        license_requirement="NONE",
         limitations=[
             "Open IGES surfaces not converted to artificial solids (HARD RULE 13)",
             "CATIA V5 IGES export is surface-model, not B-Rep — closed-body volume NOT_VERIFIABLE",
             "Large files may hit entity limit (entity limit exceeded → PARTIAL)",
-            "1H,,1H; global section format required; implicit delimiter form not supported",
+            "KL-57 RESOLVED: implicit delimiter (OCC/gmsh) now accepted",
         ],
         upgrade_path="For manufacturing analysis, prefer STEP export from your CAD application",
     ),
@@ -166,9 +235,20 @@ _REGISTRY: list[FormatCapability] = [
         format_id="DXF",
         display_name="DXF (AutoCAD Drawing Exchange Format)",
         extensions=[".dxf"],
+        format_class=FORMAT_CLASS_2D_DRAWING,
+        import_mode=SUPPORTED,
+        view_mode=SUPPORTED,
+        geometry_fidelity="2D_VECTOR",
         import_status=SUPPORTED,
         parse_status=SUPPORTED,
         view_status=SUPPORTED,
+        brep_capable=NOT_APPLICABLE,
+        mesh_capable=NOT_APPLICABLE,
+        drawing_capable=SUPPORTED,
+        assembly_capable=NOT_APPLICABLE,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=PARTIAL,
+        manufacturing_analysis_eligible=PARTIAL,
         brep_status=NOT_APPLICABLE,
         mesh_status=NOT_APPLICABLE,
         drawing_status=SUPPORTED,
@@ -180,6 +260,8 @@ _REGISTRY: list[FormatCapability] = [
         digital_twin_eligible=NOT_APPLICABLE,
         nc_eligible=PARTIAL,
         roundtrip_status=PARTIAL,
+        dependency_status=SUPPORTED,
+        license_requirement="NONE",
         dependencies=["ezdxf"],
         limitations=[
             "2D profile operations only; no 3D feature extraction",
@@ -190,22 +272,38 @@ _REGISTRY: list[FormatCapability] = [
         format_id="DWG",
         display_name="DWG (AutoCAD Binary)",
         extensions=[".dwg"],
-        import_status=UNSUPPORTED,
-        parse_status=UNSUPPORTED,
-        view_status=UNSUPPORTED,
+        format_class=FORMAT_CLASS_2D_DRAWING,
+        import_mode=OPTIONAL_DEPENDENCY,
+        view_mode=OPTIONAL_DEPENDENCY,
+        geometry_fidelity="NOT_VERIFIABLE",
+        import_status=OPTIONAL_DEPENDENCY,
+        parse_status=OPTIONAL_DEPENDENCY,
+        view_status=OPTIONAL_DEPENDENCY,
+        brep_capable=NOT_APPLICABLE,
+        mesh_capable=NOT_APPLICABLE,
+        drawing_capable=OPTIONAL_DEPENDENCY,
+        assembly_capable=NOT_APPLICABLE,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=OPTIONAL_DEPENDENCY,
+        manufacturing_analysis_eligible=OPTIONAL_DEPENDENCY,
         brep_status=UNSUPPORTED,
         mesh_status=UNSUPPORTED,
-        drawing_status=UNSUPPORTED,
+        drawing_status=OPTIONAL_DEPENDENCY,
         feature_recognition=UNSUPPORTED,
-        dimension_extraction=UNSUPPORTED,
+        dimension_extraction=OPTIONAL_DEPENDENCY,
         gdt_status=UNSUPPORTED,
-        cam_eligible=UNSUPPORTED,
+        cam_eligible=OPTIONAL_DEPENDENCY,
         simulation_eligible=NOT_APPLICABLE,
         digital_twin_eligible=NOT_APPLICABLE,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
-        deployment_status=UNSUPPORTED,
-        limitations=["Binary AutoCAD format requires ODA File Converter or ezdxf-pro"],
+        dependency_status=OPTIONAL_DEPENDENCY,
+        license_requirement="ODA File Converter (free) or LibreDWG (GPL)",
+        deployment_status=OPTIONAL_DEPENDENCY,
+        limitations=[
+            "Binary AutoCAD format; no open-source Python DWG parser bundled",
+            "Requires ODA File Converter or LibreDWG for conversion to DXF",
+        ],
         upgrade_path="Convert to DXF using ODA File Converter (free) or export from AutoCAD",
     ),
     FormatCapability(
