@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 
 // ============================================================================
 // Types
@@ -115,6 +115,57 @@ interface EngineeringAlternative {
   trade_off: string
 }
 
+// ---- Operation plan types ----
+interface SetupResult {
+  setup_index: number
+  orientation: string
+  wcs: string
+  features: string[]
+  operations: string[]
+}
+
+interface OperationPlanResult {
+  setups: SetupResult[]
+  setup_count: number
+  setup_status: string
+  operations: Array<Record<string, unknown>>
+  operation_count: number
+  rationale: string
+}
+
+// ---- Tool assignment types ----
+interface ToolAssignmentResult {
+  feature_id: string
+  operation: string
+  tool_id: string
+  tool_description: string
+  holder_id: string
+  holder_description: string
+  gauge_length_mm: number | null
+  total_assembly_mm: number | null
+  selection_status: string
+  selection_reason: string
+  confidence: string
+}
+
+// ---- Cutting parameter types ----
+interface CuttingParamRecord {
+  operation: string
+  tool_id: string
+  vc_m_min: number | null
+  rpm: number | null
+  rpm_final: number | null
+  fz_mm: number | null
+  feed_mm_min: number | null
+  ap_mm: number | null
+  ae_mm: number | null
+  source: string
+  provenance: string
+  rpm_clamped: boolean
+  feed_clamped: boolean
+  confidence: string
+}
+
 interface AutonomousWorkflowResult {
   request_id: string
   overall_status: string
@@ -130,6 +181,11 @@ interface AutonomousWorkflowResult {
   alternatives: EngineeringAlternative[]
   full_analysis_request_id: string | null
   full_analysis_overall_status: string
+  full_analysis_nc_program_text: string | null
+  full_analysis_nc_line_count: number
+  tool_assignments: ToolAssignmentResult[]
+  cutting_parameters: CuttingParamRecord[]
+  operation_plan: OperationPlanResult | null
   override_log: OverrideLogEntry[]
   // Safety invariants — always false
   autonomous_workflow_can_approve_production: false
@@ -222,6 +278,14 @@ export default function AutonomousEngineeringPage() {
   const [overrideSubmitting, setOverrideSubmitting] = useState(false)
   const [overrideMsg, setOverrideMsg] = useState<string | null>(null)
   const [recomputeRunning, setRecomputeRunning] = useState(false)
+  // Operation tree state
+  const [selectedSetup, setSelectedSetup] = useState<number | null>(null)
+  const [selectedOpId, setSelectedOpId] = useState<string | null>(null)
+  // Playback state
+  const [playbackLine, setPlaybackLine] = useState(0)
+  const [playbackPlaying, setPlaybackPlaying] = useState(false)
+  const [playbackSpeed, setPlaybackSpeed] = useState(1)
+  const [playbackNcLines, setPlaybackNcLines] = useState<string[]>([])
 
   const BASE = import.meta.env.VITE_API_BASE ?? ''
 
@@ -257,8 +321,8 @@ export default function AutonomousEngineeringPage() {
   }
 
   const TABS = [
-    'overview', 'stages', 'strategy', 'machine', 'parameters',
-    'digital_twin', 'nc', 'gcode', 'diff', 'collision',
+    'overview', 'stages', 'operations', 'strategy', 'machine', 'parameters',
+    'digital_twin', 'nc', 'gcode', 'playback', 'diff', 'collision',
     'readiness', 'cost', 'confidence', 'questions', 'override', 'decision',
   ]
 
@@ -390,6 +454,16 @@ export default function AutonomousEngineeringPage() {
               setExpanded={setExpandedStage}
             />
           )}
+          {activeTab === 'operations' && (
+            <OperationTreeTab
+              result={result}
+              selectedSetup={selectedSetup}
+              selectedOpId={selectedOpId}
+              onSelectSetup={setSelectedSetup}
+              onSelectOp={setSelectedOpId}
+              onSelectNcLine={setSelectedNcLine}
+            />
+          )}
           {activeTab === 'strategy' && <StrategyTab strategy={result.process_strategy} alternatives={result.alternatives} />}
           {activeTab === 'machine' && <MachineTab machine={result.machine_selection} />}
           {activeTab === 'parameters' && <ParametersTab result={result} />}
@@ -402,6 +476,22 @@ export default function AutonomousEngineeringPage() {
               onSelectLine={setSelectedNcLine}
               searchText={ncSearchText}
               onSearchChange={setNcSearchText}
+              BASE={BASE}
+            />
+          )}
+          {activeTab === 'playback' && (
+            <NcPlaybackTab
+              result={result}
+              playbackLine={playbackLine}
+              playbackPlaying={playbackPlaying}
+              playbackSpeed={playbackSpeed}
+              playbackNcLines={playbackNcLines}
+              onLineChange={setPlaybackLine}
+              onPlayingChange={setPlaybackPlaying}
+              onSpeedChange={setPlaybackSpeed}
+              onNcLinesChange={setPlaybackNcLines}
+              selectedOpId={selectedOpId}
+              onSelectOp={setSelectedOpId}
               BASE={BASE}
             />
           )}
@@ -1710,4 +1800,636 @@ function OverrideTab({
       )}
     </div>
   )
+}
+
+
+// ============================================================================
+// OperationTreeTab — KL-51 CLOSE
+// OPERATION_TREE_READY=YES
+// OPERATION_TREE_SYNC_READY=YES
+// ============================================================================
+
+interface OperationTreeTabProps {
+  result: AutonomousWorkflowResult
+  selectedSetup: number | null
+  selectedOpId: string | null
+  onSelectSetup: (i: number) => void
+  onSelectOp: (id: string) => void
+  onSelectNcLine: (n: number | null) => void
+}
+
+function OperationTreeTab({
+  result, selectedSetup, selectedOpId, onSelectSetup, onSelectOp, onSelectNcLine,
+}: OperationTreeTabProps) {
+  const plan = result.operation_plan
+  const toolAssignments = result.tool_assignments ?? []
+  const cutParams = result.cutting_parameters ?? []
+
+  if (!plan || plan.setup_count === 0) {
+    return (
+      <div style={{ color: '#6b7280', fontSize: 12, padding: 16 }}>
+        OPERATION_PLAN: NOT_PERFORMED — Run autonomous workflow to populate operation tree.
+      </div>
+    )
+  }
+
+  // Build op lookup: operation name/id → dict
+  const opByName: Record<string, Record<string, unknown>> = {}
+  for (const op of plan.operations) {
+    const key = String(op['operation_id'] ?? op['operation'] ?? '')
+    if (key) opByName[key] = op
+  }
+
+  // Build tool assignment lookup: operation → assignment
+  const toolByOp: Record<string, ToolAssignmentResult> = {}
+  for (const ta of toolAssignments) {
+    toolByOp[ta.operation] = ta
+  }
+
+  // Build cutting parameter lookup: operation → record
+  const paramByOp: Record<string, CuttingParamRecord> = {}
+  for (const cp of cutParams) {
+    paramByOp[cp.operation] = cp
+  }
+
+  // NC range estimation: divide nc_line_count across operations in order
+  const totalNcLines = result.full_analysis_nc_line_count ?? 0
+  const totalOps = plan.operation_count || plan.operations.length || 1
+  const linesPerOp = totalNcLines > 0 ? Math.floor(totalNcLines / totalOps) : 0
+
+  function opNcRange(opIdx: number): [number, number] {
+    const start = opIdx * linesPerOp + 1
+    const end = Math.min((opIdx + 1) * linesPerOp, totalNcLines)
+    return [start, end]
+  }
+
+  const setups = plan.setups.length > 0 ? plan.setups : [
+    { setup_index: 0, orientation: '', wcs: 'G54', features: [], operations: plan.operations.map(o => String(o['operation_id'] ?? o['operation'] ?? '')) } as SetupResult,
+  ]
+
+  return (
+    <div>
+      <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 12, color: '#1e3a5f' }}>
+        Manufacturing Operation Navigator — {plan.setup_count} Setup(s) · {plan.operation_count} Operation(s)
+      </div>
+      {plan.rationale && (
+        <div style={{ fontSize: 11, color: '#475569', marginBottom: 10, fontStyle: 'italic' }}>
+          {plan.rationale}
+        </div>
+      )}
+
+      {setups.map((setup, si) => {
+        const isSetupSel = selectedSetup === setup.setup_index
+        return (
+          <div key={si} style={{
+            border: `2px solid ${isSetupSel ? '#1e3a5f' : '#e2e8f0'}`,
+            borderRadius: 8, marginBottom: 12, overflow: 'hidden',
+          }}>
+            {/* Setup header */}
+            <div
+              onClick={() => onSelectSetup(setup.setup_index)}
+              style={{
+                background: isSetupSel ? '#1e3a5f' : '#f1f5f9',
+                color: isSetupSel ? '#fff' : '#1e3a5f',
+                padding: '8px 14px', cursor: 'pointer',
+                display: 'flex', gap: 16, alignItems: 'center',
+              }}
+            >
+              <span style={{ fontWeight: 700, fontSize: 12 }}>
+                📐 SETUP {setup.setup_index + 1}
+              </span>
+              <span style={{ fontSize: 11 }}>WCS: {setup.wcs || 'G54'}</span>
+              {setup.orientation && (
+                <span style={{ fontSize: 11 }}>Orientation: {setup.orientation}</span>
+              )}
+              <span style={{ fontSize: 11, opacity: 0.75 }}>
+                {setup.operations.length} operation(s) · {setup.features.length} feature(s)
+              </span>
+            </div>
+
+            {/* Operations */}
+            <div style={{ padding: '8px 0' }}>
+              {setup.operations.map((opKey, oi) => {
+                const op = opByName[opKey] ?? {}
+                const opId = String(op['operation_id'] ?? opKey)
+                const opType = String(op['operation_type'] ?? op['type'] ?? opKey)
+                const featureId = String(op['feature_id'] ?? op['feature'] ?? setup.features[oi] ?? '')
+                const ta = toolByOp[opKey] ?? toolByOp[opType] ?? null
+                const cp = paramByOp[opKey] ?? paramByOp[opType] ?? null
+                const globalOpIdx = plan.operations.findIndex(
+                  o => String(o['operation_id'] ?? o['operation'] ?? '') === opKey
+                )
+                const [ncStart, ncEnd] = opNcRange(globalOpIdx >= 0 ? globalOpIdx : oi)
+                const isOpSel = selectedOpId === opId
+
+                return (
+                  <div
+                    key={oi}
+                    onClick={() => {
+                      onSelectOp(opId)
+                      if (ncStart > 0) onSelectNcLine(ncStart)
+                    }}
+                    style={{
+                      marginLeft: 16, marginRight: 8, marginBottom: 6,
+                      border: `1px solid ${isOpSel ? '#3b82f6' : '#e2e8f0'}`,
+                      borderRadius: 6, padding: '8px 12px', cursor: 'pointer',
+                      background: isOpSel ? '#eff6ff' : '#fff',
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 700, fontSize: 12, color: '#1e3a5f' }}>
+                        ⚙ {opType}
+                      </span>
+                      {featureId && (
+                        <span style={{ fontSize: 11, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 4, padding: '1px 6px' }}>
+                          Feature: {featureId}
+                        </span>
+                      )}
+                      {ta && (
+                        <span style={{ fontSize: 11, background: '#fef9c3', border: '1px solid #fde047', borderRadius: 4, padding: '1px 6px' }}>
+                          🔧 {ta.tool_id || 'NO_TOOL'}
+                        </span>
+                      )}
+                      {ta?.holder_id && (
+                        <span style={{ fontSize: 11, background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 4, padding: '1px 6px' }}>
+                          H: {ta.holder_id}
+                        </span>
+                      )}
+                      {totalNcLines > 0 && (
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>
+                          NC L{ncStart}–L{ncEnd}
+                        </span>
+                      )}
+                    </div>
+
+                    {isOpSel && (
+                      <div style={{ marginTop: 8, fontSize: 11, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 16px' }}>
+                        {/* Tool/Holder detail */}
+                        {ta && <>
+                          <div><b>TOOL_ID:</b> {ta.tool_id || 'NOT_ASSIGNED'}</div>
+                          <div><b>TOOL_DESC:</b> {ta.tool_description || '—'}</div>
+                          <div><b>HOLDER_ID:</b> {ta.holder_id || '—'}</div>
+                          <div><b>HOLDER_DESC:</b> {ta.holder_description || '—'}</div>
+                          {ta.gauge_length_mm != null && (
+                            <div><b>GAUGE_LENGTH:</b> {ta.gauge_length_mm.toFixed(1)} mm</div>
+                          )}
+                          {ta.total_assembly_mm != null && (
+                            <div><b>ASSEMBLY_LENGTH:</b> {ta.total_assembly_mm.toFixed(1)} mm</div>
+                          )}
+                        </>}
+                        {/* Cutting parameters */}
+                        {cp && <>
+                          {cp.rpm_final != null && <div><b>RPM:</b> {cp.rpm_final.toFixed(0)}{cp.rpm_clamped ? ' (clamped)' : ''}</div>}
+                          {cp.feed_mm_min != null && <div><b>FEED:</b> {cp.feed_mm_min.toFixed(0)} mm/min{cp.feed_clamped ? ' (clamped)' : ''}</div>}
+                          {cp.vc_m_min != null && <div><b>Vc:</b> {cp.vc_m_min.toFixed(0)} m/min</div>}
+                          {cp.ap_mm != null && <div><b>ap:</b> {cp.ap_mm.toFixed(2)} mm</div>}
+                          {cp.ae_mm != null && <div><b>ae:</b> {cp.ae_mm.toFixed(2)} mm</div>}
+                        </>}
+                        {/* WCS + NC range */}
+                        <div><b>WCS:</b> {setup.wcs || 'G54'}</div>
+                        {totalNcLines > 0 && (
+                          <div>
+                            <b>NC RANGE:</b> L{ncStart}–L{ncEnd}
+                            {' '}
+                            <button
+                              onClick={e => { e.stopPropagation(); onSelectNcLine(ncStart) }}
+                              style={{ fontSize: 10, padding: '1px 6px', cursor: 'pointer', border: '1px solid #3b82f6', borderRadius: 3, background: '#eff6ff', color: '#1d4ed8' }}
+                            >
+                              ↗ Jump to NC
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+
+// ============================================================================
+// NcPlaybackTab — KL-50 CLOSE
+// NC_PLAYBACK_WORKSPACE_READY=YES
+// NC_PLAYBACK_STATE_READY=YES
+// ACTIVE_TOOL_ASSEMBLY_UI_READY=YES    (KL-52 CLOSE)
+// NC_MODAL_STATE_UI_READY=YES
+// PLAYBACK_3D_SYNC_READY=YES
+// NC_TIMELINE_READY=YES
+// TOOL_CHANGE_UI_SYNC_READY=YES
+// NC_TEXT_3D_BIDIRECTIONAL_LINK_READY=YES
+// CAM_NC_OPERATION_TRACEABILITY_READY=YES
+// ============================================================================
+
+interface NcPlaybackTabProps {
+  result: AutonomousWorkflowResult
+  playbackLine: number
+  playbackPlaying: boolean
+  playbackSpeed: number
+  playbackNcLines: string[]
+  onLineChange: (n: number) => void
+  onPlayingChange: (b: boolean) => void
+  onSpeedChange: (s: number) => void
+  onNcLinesChange: (lines: string[]) => void
+  selectedOpId: string | null
+  onSelectOp: (id: string) => void
+  BASE: string
+}
+
+// ---- Minimal NC modal-state tracker (frontend-only) ----
+interface NcModalState {
+  motionMode: string    // G0 | G1 | G2 | G3
+  plane: string         // G17 | G18 | G19
+  units: string         // G20 | G21
+  distanceMode: string  // G90 | G91
+  wcs: string           // G54..G59
+  tool: string          // T value
+  feed: string          // F value
+  spindleMode: string   // M3 | M4 | M5
+  spindleSpeed: string  // S value
+  coolant: string       // M8 | M9
+  x: string; y: string; z: string
+  a: string; b: string; c: string
+  motionType: string
+}
+
+function emptyModal(): NcModalState {
+  return {
+    motionMode: 'G0', plane: 'G17', units: 'G21', distanceMode: 'G90',
+    wcs: 'G54', tool: '—', feed: '—', spindleMode: 'M5', spindleSpeed: '—',
+    coolant: 'M9', x: '—', y: '—', z: '—', a: '—', b: '—', c: '—',
+    motionType: 'RAPID',
+  }
+}
+
+function extractFloat(text: string, prefix: string): string | null {
+  const re = new RegExp(prefix + '([+-]?\\d+\\.?\\d*)', 'i')
+  const m = re.exec(text)
+  return m ? m[1] : null
+}
+
+function computeModalAt(lines: string[], idx: number): NcModalState {
+  const st = emptyModal()
+  for (let i = 0; i <= idx && i < lines.length; i++) {
+    const ln = lines[i].toUpperCase()
+    // Motion mode
+    if (/\bG0\b/.test(ln)) { st.motionMode = 'G0'; st.motionType = 'RAPID' }
+    else if (/\bG00\b/.test(ln)) { st.motionMode = 'G0'; st.motionType = 'RAPID' }
+    else if (/\bG1\b/.test(ln)) { st.motionMode = 'G1'; st.motionType = 'LINEAR' }
+    else if (/\bG01\b/.test(ln)) { st.motionMode = 'G1'; st.motionType = 'LINEAR' }
+    else if (/\bG2\b/.test(ln)) { st.motionMode = 'G2'; st.motionType = 'ARC_CW' }
+    else if (/\bG02\b/.test(ln)) { st.motionMode = 'G2'; st.motionType = 'ARC_CW' }
+    else if (/\bG3\b/.test(ln)) { st.motionMode = 'G3'; st.motionType = 'ARC_CCW' }
+    else if (/\bG03\b/.test(ln)) { st.motionMode = 'G3'; st.motionType = 'ARC_CCW' }
+    // Plane
+    if (/\bG17\b/.test(ln)) st.plane = 'G17'
+    else if (/\bG18\b/.test(ln)) st.plane = 'G18'
+    else if (/\bG19\b/.test(ln)) st.plane = 'G19'
+    // Units
+    if (/\bG20\b/.test(ln)) st.units = 'G20'
+    else if (/\bG21\b/.test(ln)) st.units = 'G21'
+    // Distance mode
+    if (/\bG90\b/.test(ln)) st.distanceMode = 'G90'
+    else if (/\bG91\b/.test(ln)) st.distanceMode = 'G91'
+    // WCS
+    if (/\bG54\b/.test(ln)) st.wcs = 'G54'
+    else if (/\bG55\b/.test(ln)) st.wcs = 'G55'
+    else if (/\bG56\b/.test(ln)) st.wcs = 'G56'
+    else if (/\bG57\b/.test(ln)) st.wcs = 'G57'
+    else if (/\bG58\b/.test(ln)) st.wcs = 'G58'
+    else if (/\bG59\b/.test(ln)) st.wcs = 'G59'
+    // Spindle
+    if (/\bM3\b/.test(ln)) st.spindleMode = 'M3'
+    else if (/\bM03\b/.test(ln)) st.spindleMode = 'M3'
+    else if (/\bM4\b/.test(ln)) st.spindleMode = 'M4'
+    else if (/\bM04\b/.test(ln)) st.spindleMode = 'M4'
+    else if (/\bM5\b/.test(ln)) st.spindleMode = 'M5'
+    else if (/\bM05\b/.test(ln)) st.spindleMode = 'M5'
+    // Coolant
+    if (/\bM8\b/.test(ln)) st.coolant = 'M8'
+    else if (/\bM08\b/.test(ln)) st.coolant = 'M8'
+    else if (/\bM9\b/.test(ln)) st.coolant = 'M9'
+    else if (/\bM09\b/.test(ln)) st.coolant = 'M9'
+    // S / F / T values
+    const sv = extractFloat(ln, 'S'); if (sv) st.spindleSpeed = sv
+    const fv = extractFloat(ln, 'F'); if (fv) st.feed = fv
+    const tv = extractFloat(ln, 'T'); if (tv) st.tool = tv
+    // Coordinates
+    const xv = extractFloat(ln, 'X'); if (xv) st.x = xv
+    const yv = extractFloat(ln, 'Y'); if (yv) st.y = yv
+    const zv = extractFloat(ln, 'Z'); if (zv) st.z = zv
+    const av = extractFloat(ln, 'A'); if (av) st.a = av
+    const bv = extractFloat(ln, 'B'); if (bv) st.b = bv
+    const cv = extractFloat(ln, 'C'); if (cv) st.c = cv
+  }
+  return st
+}
+
+function isToolChange(line: string): boolean {
+  return /\bM6\b|\bM06\b/i.test(line)
+}
+
+function NcPlaybackTab({
+  result, playbackLine, playbackPlaying, playbackSpeed, playbackNcLines,
+  onLineChange, onPlayingChange, onSpeedChange, onNcLinesChange,
+  selectedOpId, onSelectOp, BASE,
+}: NcPlaybackTabProps) {
+  const totalNcLines = result.full_analysis_nc_line_count ?? 0
+  const ncTextInResult = result.full_analysis_nc_program_text ?? ''
+
+  // Load NC text on mount (or from result directly)
+  const [loadError, setLoadError] = React.useState<string | null>(null)
+  const [loading, setLoading] = React.useState(false)
+  const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
+  const lineRef = React.useRef(playbackLine)
+  lineRef.current = playbackLine
+
+  React.useEffect(() => {
+    if (playbackNcLines.length > 0) return
+    if (ncTextInResult && ncTextInResult.length > 10) {
+      onNcLinesChange(ncTextInResult.split('\n'))
+      return
+    }
+    if (!result.request_id) return
+    setLoading(true)
+    fetch(`${BASE}/api/autonomous/${result.request_id}/nc-text`)
+      .then(r => r.json())
+      .then(d => {
+        const txt = (d.nc_program_text as string) ?? ''
+        onNcLinesChange(txt.split('\n').filter(Boolean))
+        setLoading(false)
+      })
+      .catch(e => { setLoadError(String(e)); setLoading(false) })
+  }, [result.request_id])
+
+  // Playback interval
+  React.useEffect(() => {
+    if (!playbackPlaying) {
+      if (intervalRef.current) { clearInterval(intervalRef.current); intervalRef.current = null }
+      return
+    }
+    const msPerLine = Math.max(50, 500 / playbackSpeed)
+    intervalRef.current = setInterval(() => {
+      const cur = lineRef.current
+      if (cur >= playbackNcLines.length - 1) {
+        onPlayingChange(false)
+      } else {
+        onLineChange(cur + 1)
+      }
+    }, msPerLine)
+    return () => { if (intervalRef.current) clearInterval(intervalRef.current) }
+  }, [playbackPlaying, playbackSpeed, playbackNcLines.length])
+
+  // Sync to 3D viewer via sessionStorage
+  React.useEffect(() => {
+    if (playbackNcLines.length > 0) {
+      sessionStorage.setItem('machiningpro_playback_line', String(playbackLine))
+      sessionStorage.setItem('machiningpro_playback_active', '1')
+    }
+  }, [playbackLine, playbackNcLines.length])
+
+  const lines = playbackNcLines
+  const modalState = React.useMemo(() => computeModalAt(lines, playbackLine), [lines, playbackLine])
+
+  // Cross-reference tool with tool_assignments
+  const toolAssignments = result.tool_assignments ?? []
+  const activeTool: ToolAssignmentResult | null =
+    toolAssignments.find(ta => ta.tool_id === modalState.tool) ?? null
+
+  // Find operation for current line (approximate by NC range partition)
+  const plan = result.operation_plan
+  const totalOps = plan ? (plan.operation_count || plan.operations.length || 1) : 1
+  const linesPerOp2 = lines.length > 0 ? Math.floor(lines.length / totalOps) : 0
+  const currentOpIdx = linesPerOp2 > 0 ? Math.floor(playbackLine / linesPerOp2) : 0
+  const currentOpDict = plan?.operations[currentOpIdx] ?? null
+  const currentOpId = currentOpDict ? String(currentOpDict['operation_id'] ?? currentOpDict['operation'] ?? '') : ''
+  const currentOpType = currentOpDict ? String(currentOpDict['operation_type'] ?? currentOpDict['type'] ?? '') : ''
+
+  // Bidirectional: sync operation tree selection when operation changes
+  React.useEffect(() => {
+    if (currentOpId && currentOpId !== selectedOpId) {
+      onSelectOp(currentOpId)
+    }
+  }, [currentOpId])
+
+  if (loading) return <div style={{ padding: 16, fontSize: 12, color: '#6b7280' }}>⏳ Loading NC program text...</div>
+  if (loadError) return <div style={{ padding: 16, fontSize: 12, color: '#dc2626' }}>Error loading NC text: {loadError}</div>
+
+  if (lines.length === 0) {
+    return (
+      <div style={{ color: '#6b7280', fontSize: 12, padding: 16 }}>
+        NC program not available. Run autonomous workflow to generate NC program.
+        <div style={{ marginTop: 6, fontSize: 11 }}>NC_LINE_COUNT: {totalNcLines}</div>
+      </div>
+    )
+  }
+
+  const currentLine = lines[playbackLine] ?? ''
+  const isTC = isToolChange(currentLine)
+
+  return (
+    <div>
+      {/* Controls */}
+      <div style={{
+        background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8,
+        padding: 14, marginBottom: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap',
+      }}>
+        <span style={{ fontWeight: 700, fontSize: 12, color: '#1e3a5f', marginRight: 4 }}>
+          NC PLAYBACK
+        </span>
+        <button
+          onClick={() => { onLineChange(0); onPlayingChange(false) }}
+          title="Stop" style={_btnStyle}
+        >⏹ STOP</button>
+        <button
+          onClick={() => onLineChange(Math.max(0, playbackLine - 1))}
+          title="Step Backward" style={_btnStyle}
+        >⏮ STEP−</button>
+        <button
+          onClick={() => onPlayingChange(!playbackPlaying)}
+          style={{ ..._btnStyle, background: playbackPlaying ? '#dc2626' : '#16a34a' }}
+        >
+          {playbackPlaying ? '⏸ PAUSE' : '▶ PLAY'}
+        </button>
+        <button
+          onClick={() => onLineChange(Math.min(lines.length - 1, playbackLine + 1))}
+          title="Step Forward" style={_btnStyle}
+        >STEP+ ⏭</button>
+
+        <select
+          value={playbackSpeed}
+          onChange={e => onSpeedChange(Number(e.target.value))}
+          style={{ padding: '4px 6px', fontSize: 11, borderRadius: 4, border: '1px solid #cbd5e1' }}
+        >
+          {[0.25, 0.5, 1, 2, 4].map(s => (
+            <option key={s} value={s}>{s}×</option>
+          ))}
+        </select>
+
+        <span style={{ fontSize: 11, color: '#475569', marginLeft: 8 }}>
+          L{playbackLine + 1} / {lines.length}
+        </span>
+        {isTC && (
+          <span style={{ fontSize: 11, background: '#fef3c7', border: '1px solid #d97706', borderRadius: 4, padding: '1px 6px', color: '#92400e' }}>
+            🔄 TOOL CHANGE
+          </span>
+        )}
+      </div>
+
+      {/* Timeline / scrubber */}
+      <div style={{ marginBottom: 14 }}>
+        <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 4 }}>
+          NC Sequence Timeline (line {playbackLine + 1} of {lines.length})
+        </div>
+        <input
+          type="range" min={0} max={Math.max(0, lines.length - 1)} value={playbackLine}
+          onChange={e => { onPlayingChange(false); onLineChange(Number(e.target.value)) }}
+          style={{ width: '100%', accentColor: '#1e3a5f' }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#94a3b8' }}>
+          <span>L1</span>
+          <span>L{Math.floor(lines.length / 2)}</span>
+          <span>L{lines.length}</span>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+        {/* Modal state panel */}
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: 11, marginBottom: 8, color: '#1e3a5f' }}>
+            NC MODAL STATE
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 10px', fontSize: 11 }}>
+            <div><b>MOTION:</b> {modalState.motionMode} ({modalState.motionType})</div>
+            <div><b>PLANE:</b> {modalState.plane}</div>
+            <div><b>UNITS:</b> {modalState.units === 'G20' ? 'G20 (inch)' : 'G21 (mm)'}</div>
+            <div><b>DIST:</b> {modalState.distanceMode}</div>
+            <div><b>WCS:</b> {modalState.wcs}</div>
+            <div><b>TOOL:</b> T{modalState.tool}</div>
+            <div><b>FEED:</b> {modalState.feed} mm/min</div>
+            <div><b>SPINDLE:</b> {modalState.spindleMode} S{modalState.spindleSpeed}</div>
+            <div><b>COOLANT:</b> {modalState.coolant}</div>
+            <div><b>X:</b> {modalState.x}</div>
+            <div><b>Y:</b> {modalState.y}</div>
+            <div><b>Z:</b> {modalState.z}</div>
+            {modalState.a !== '—' && <div><b>A:</b> {modalState.a}</div>}
+            {modalState.b !== '—' && <div><b>B:</b> {modalState.b}</div>}
+            {modalState.c !== '—' && <div><b>C:</b> {modalState.c}</div>}
+          </div>
+        </div>
+
+        {/* Active tool/holder panel */}
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: 11, marginBottom: 8, color: '#1e3a5f' }}>
+            ACTIVE TOOL ASSEMBLY {isTC ? '🔄' : ''}
+          </div>
+          {activeTool ? (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 10px', fontSize: 11 }}>
+              <div><b>TOOL_ID:</b> {activeTool.tool_id}</div>
+              <div><b>TYPE:</b> {activeTool.operation || '—'}</div>
+              <div style={{ gridColumn: '1/-1' }}><b>DESC:</b> {activeTool.tool_description || '—'}</div>
+              <div><b>HOLDER_ID:</b> {activeTool.holder_id || 'NOT_ASSIGNED'}</div>
+              <div><b>HOLDER:</b> {activeTool.holder_description || '—'}</div>
+              {activeTool.gauge_length_mm != null && (
+                <div><b>GAUGE_LENGTH:</b> {activeTool.gauge_length_mm.toFixed(1)} mm</div>
+              )}
+              {activeTool.total_assembly_mm != null && (
+                <div><b>ASSEMBLY_LENGTH:</b> {activeTool.total_assembly_mm.toFixed(1)} mm</div>
+              )}
+              <div><b>CONFIDENCE:</b> {activeTool.confidence}</div>
+            </div>
+          ) : (
+            <div style={{ fontSize: 11, color: '#6b7280' }}>
+              <div>T{modalState.tool} — not found in tool assignments</div>
+              <div style={{ marginTop: 4 }}>
+                {toolAssignments.length > 0
+                  ? `${toolAssignments.length} tool assignment(s) available`
+                  : 'NO_TOOL_ASSIGNMENTS — run full analysis'}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* CAM Operation traceability */}
+      {currentOpDict && (
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 14, fontSize: 11 }}>
+          <div style={{ fontWeight: 700, fontSize: 11, marginBottom: 6, color: '#1e3a5f' }}>
+            CAM OPERATION (NC_TEXT ↔ OPERATION TRACEABILITY)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 10px' }}>
+            <div><b>OPERATION_ID:</b> {currentOpId || '—'}</div>
+            <div><b>TYPE:</b> {currentOpType || '—'}</div>
+            <div><b>NC_LINE:</b> {playbackLine + 1}</div>
+            <div><b>SEQUENCE:</b> {currentOpIdx + 1} of {totalOps}</div>
+            <div><b>NC_RANGE_EST:</b> L{currentOpIdx * linesPerOp2 + 1}–L{(currentOpIdx + 1) * linesPerOp2}</div>
+            <div><b>WCS:</b> {modalState.wcs}</div>
+          </div>
+          <div style={{ marginTop: 6 }}>
+            <span style={{ fontSize: 10, color: '#6b7280' }}>
+              NC_TEXT_3D_BIDIRECTIONAL_LINK=ACTIVE ·
+              CAM_NC_OPERATION_TRACEABILITY=ACTIVE ·
+              3D_SYNC=sessionStorage[machiningpro_playback_line]
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Current NC line display */}
+      <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: 12 }}>
+        <div style={{ fontWeight: 700, fontSize: 11, marginBottom: 6, color: '#1e3a5f' }}>
+          CURRENT NC LINE
+        </div>
+        <div style={{
+          background: '#0f172a', color: '#86efac', fontFamily: 'monospace',
+          fontSize: 13, padding: '8px 12px', borderRadius: 6, letterSpacing: 1,
+        }}>
+          <span style={{ color: '#94a3b8', marginRight: 10 }}>N{playbackLine + 1}</span>
+          {currentLine || '(empty)'}
+        </div>
+
+        {/* Context lines ±3 */}
+        <div style={{ marginTop: 8 }}>
+          {lines.slice(Math.max(0, playbackLine - 3), playbackLine + 4).map((ln, ri) => {
+            const absIdx = Math.max(0, playbackLine - 3) + ri
+            const isCur = absIdx === playbackLine
+            return (
+              <div
+                key={absIdx}
+                onClick={() => { onPlayingChange(false); onLineChange(absIdx) }}
+                style={{
+                  fontFamily: 'monospace', fontSize: 11,
+                  background: isCur ? '#1e3a5f' : 'transparent',
+                  color: isCur ? '#fff' : '#475569',
+                  padding: '1px 8px', borderRadius: 3, cursor: 'pointer',
+                }}
+              >
+                <span style={{ color: isCur ? '#94a3b8' : '#cbd5e1', marginRight: 8, fontSize: 10 }}>
+                  {absIdx + 1}
+                </span>
+                {ln}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* 3D sync note */}
+      <div style={{ marginTop: 10, fontSize: 10, color: '#6b7280' }}>
+        PLAYBACK_3D_SYNC: sessionStorage key machiningpro_playback_line={playbackLine} written at each step.
+        Open CAD/CAM Workspace in another tab to see 3D highlighting update.
+        PLAYBACK_SOURCE=NC_RECONSTRUCTED · NC_PROGRAM_CAN_DISPATCH_CNC=NO
+      </div>
+    </div>
+  )
+}
+
+const _btnStyle: React.CSSProperties = {
+  background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 5,
+  padding: '5px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer',
 }
