@@ -92,3 +92,13 @@ Version: 1.0.0-beta.10 | Date: 2026-12-07
 | Autonomous Cost Analysis | ENGINEERING_PREVIEW | NOT_PERFORMED when commercial_rates absent; never fabricated |
 | Autonomous Workflow Persistence | ENGINEERING_PREVIEW | SQLite; safety invariants re-enforced on load |
 | Autonomous Engineering UI | ENGINEERING_PREVIEW | One-click workflow; stage progress; results tabs; override with audit trail |
+| G-Code Workspace (beta.10/P3) | ENGINEERING_PREVIEW | Line-numbered NC viewer; syntax colour; search; download .nc; NC_PROGRAM_CAN_DISPATCH_CNC=NO; KL-50 |
+| NC Line Traceability (beta.10/P3) | ENGINEERING_PREVIEW | NcLineTrace per line; bidirectional NC↔CAM index; ordinal match for engineering-preview NC; exact for post-comment NC |
+| CAM–NC Difference UI (beta.10/P3) | ENGINEERING_PREVIEW | 10 diff categories (POSITION/FEED/TOOL/WCS/MOTION_TYPE/ARC/SPINDLE/SPINDLE_STATE/SPINDLE_DIRECTION/COOLANT); max/mean/RMS deviation |
+| Collision + Machine Verification UI (beta.10/P3) | ENGINEERING_PREVIEW | 8-pair collision matrix; kinematic status (linear/rotary/singularity/continuity/envelope) |
+| Production Readiness UI (beta.10/P3) | ENGINEERING_PREVIEW | PRODUCTION_READY=NO banner; 9 readiness categories; blockers + warnings |
+| Engineering Decision Package UI (beta.10/P3) | ENGINEERING_PREVIEW | 24-section package; executive summary; engineer review (5 states); JSON/PDF/XLSX/ZIP export; DOCX=NOT_AVAILABLE |
+| NC Playback Workspace | NOT_IMPLEMENTED | PLAY/PAUSE/STOP/STEP controls deferred; text viewer only; KL-50 |
+| Operation Tree Navigator | PARTIAL | StagesTab covers workflow pipeline; manufacturing SETUP→OPERATION navigator not built; KL-51 |
+| Active Tool Assembly Panel | PARTIAL | Tool data in ParametersTab; no NC-synchronised live panel; KL-52 |
+| Override / Recompute Workflow | NOT_IMPLEMENTED | Deferred to beta.11; KL-53 |

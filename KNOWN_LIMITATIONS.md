@@ -308,3 +308,33 @@ The 5 real STEP acceptance cases in `test_orchestrator.py` skip when STEP files 
 absent from `test_assets/`. The orchestrator logic is exercised with synthetic
 file refs instead. STEP files are excluded from the repository due to size.  
 `REAL_STEP_AUTONOMOUS_SKIPPED=5`
+
+**KL-50 — NC_PLAYBACK_WORKSPACE_READY=NO (interactive playback deferred)**  
+The G-Code Workspace (beta.10 Part 3) provides a line-numbered text viewer with
+syntax colouring and bidirectional traceability, but does not include interactive
+playback controls (PLAY/PAUSE/STOP/STEP_FORWARD/STEP_BACKWARD). The 3D NC path
+animation and live modal-state feed during playback are deferred to a later release.
+Impact: engineers review NC line-by-line; no animated path traversal.  
+`NC_PLAYBACK_WORKSPACE_READY=NO · NC_VIEWER_TEXT_ONLY=YES`
+
+**KL-51 — OPERATION_TREE_READY=PARTIAL (manufacturing navigator not built)**  
+The Autonomous Engineering page has a StagesTab that shows the 22-stage workflow
+pipeline. A dedicated manufacturing operation navigator (SETUP → OPERATION →
+FEATURE → TOOL → HOLDER → CAM PATH → NC RANGE) is not built as a separate
+component. Operation-level data is accessible via the PARAMETERS tab.  
+`OPERATION_TREE_READY=PARTIAL · MANUFACTURING_NAVIGATOR=NOT_BUILT`
+
+**KL-52 — ACTIVE_TOOL_ASSEMBLY_UI=PARTIAL · NC_MODAL_STATE_UI=PARTIAL**  
+Tool and holder data are accessible via the PARAMETERS tab. No live
+NC-synchronised panel updates the active tool/holder display as lines are
+selected in the G-code viewer. Modal state (units/distance/plane/WCS/motion
+mode/feed/spindle/coolant) is shown in a summary in the NC tab; a fully
+interactive modal-state panel is not built.  
+`ACTIVE_TOOL_ASSEMBLY_UI_READY=PARTIAL · NC_MODAL_STATE_UI_READY=PARTIAL`
+
+**KL-53 — OVERRIDE_RECOMPUTE_WORKFLOW_READY=NO (deferred)**  
+Engineer override of machine, tool, holder, and cutting parameters with
+automatic stage invalidation and recomputation is not implemented in beta.10.
+Engineers can re-run the full workflow with different input parameters via
+the one-click analysis button. Deferred to beta.11.  
+`OVERRIDE_RECOMPUTE_WORKFLOW_READY=NO`
