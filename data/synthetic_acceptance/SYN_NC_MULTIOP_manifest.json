@@ -1,0 +1,20 @@
+{
+  "id": "SYN_NC_MULTIOP",
+  "purpose": "G-code with tool changes, multiple WCS, G0/G1/G2/G3",
+  "format": "NC",
+  "expected_geometry": "NC_PROGRAM",
+  "expected_features": [
+    "TOOL_CHANGE",
+    "WCS_CHANGE",
+    "LINEAR",
+    "ARC"
+  ],
+  "expected_commands": [
+    "nc_parse",
+    "modal_state",
+    "reconstruction"
+  ],
+  "expected_result": "PASS",
+  "generator_version": "beta.10",
+  "file": "D:\\makina_ogrenmesi\\MachiningPro_AI_NEXT\\data\\synthetic_acceptance\\SYN_NC_MULTIOP.nc"
+}

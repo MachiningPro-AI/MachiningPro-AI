@@ -1,0 +1,18 @@
+{
+  "id": "SYN_STEP_MULTIBODY",
+  "purpose": "STEP with two separate closed B-Rep solids: Box 50x40x30 and Box 60x50x20",
+  "format": "STEP",
+  "generator": "gmsh 4.15.2 / OpenCASCADE",
+  "generator_version": "beta.10",
+  "expected_geometry": "TWO_SEPARATE_SOLIDS",
+  "expected_features": [
+    "PLANAR_FACE"
+  ],
+  "expected_commands": [
+    "import",
+    "feature_recognition",
+    "body_count_check"
+  ],
+  "expected_result": "PASS_BODY_COUNT>=2",
+  "file": "data\\synthetic_acceptance\\SYN_STEP_MULTIBODY.step"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "SYN_NEGATIVE_OVERTRAVEL",
+  "purpose": "NC with intentional X-axis overtravel: X850 exceeds typical limit X_MAX=800mm",
+  "format": "NC-GCODE",
+  "generator": "MachiningPro_AI_universal_acceptance.py",
+  "generator_version": "beta.10",
+  "expected_geometry": "NC_PROGRAM_WITH_OVERTRAVEL",
+  "expected_features": [
+    "OVERTRAVEL_X"
+  ],
+  "expected_commands": [
+    "nc_parse",
+    "axis_limit_check",
+    "digital_twin_verify"
+  ],
+  "expected_result": "OVERTRAVEL_DETECTED",
+  "axis": "X",
+  "command_value_mm": 850.0,
+  "limit_max_mm": 800.0,
+  "excess_mm": 50.0,
+  "file": "data\\synthetic_acceptance\\SYN_NEGATIVE_OVERTRAVEL.nc"
+}

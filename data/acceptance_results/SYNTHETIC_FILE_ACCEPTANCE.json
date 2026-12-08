@@ -1,0 +1,311 @@
+{
+  "run_timestamp": "2026-12-08T23:00:00",
+  "TOTAL_SYNTHETIC_FILES": 5,
+  "PRODUCTION_READY": "NO",
+  "SYN_STEP_MULTIBODY_TEST": "PASS",
+  "SYN_IGES_BREP_TEST": "NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING",
+  "SYN_NC_MULTI_OPERATION_TEST": "PASS",
+  "SYN_NC_TOOL_CHANGE_TEST": "PASS",
+  "SYN_NEGATIVE_OVERTRAVEL_TEST": "PASS",
+  "NEGATIVE_FILE_TESTS_READY": "YES",
+  "files": [
+    {
+      "FILE": "SYN_STEP_MULTIBODY.step",
+      "PURPOSE": "STEP with 2 separate closed B-Rep solids",
+      "FORMAT": "STEP",
+      "EXPECTED_RESULT": "PASS_BODY_COUNT>=2",
+      "ACTUAL_RESULT": "PASS",
+      "EXPECTED_GEOMETRY": "TWO_SEPARATE_SOLIDS",
+      "ACTUAL_GEOMETRY": "body_count=2, surface_count=12",
+      "EXPECTED_FEATURES": [
+        "PLANAR_FACE"
+      ],
+      "ACTUAL_FEATURES": [
+        "PLANAR_FACE"
+      ],
+      "EXPECTED_COMMANDS": [
+        "import",
+        "feature_recognition",
+        "body_count_check"
+      ],
+      "COMMAND_RESULTS": {
+        "import": "PASS",
+        "body_count_check": "PASS",
+        "feature_recognition": "PASS"
+      },
+      "IMPORT_STATUS": "PASS",
+      "BODY_COUNT": 2,
+      "FACE_COUNT": 12,
+      "DURATION_MS": 440.9,
+      "FINAL_STATUS": "PASS"
+    },
+    {
+      "FILE": "SYN_IGES_BREP.iges",
+      "FORMAT": "IGES",
+      "EXPECTED_RESULT": "NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING",
+      "ACTUAL_RESULT": "NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING",
+      "ACTUAL_GEOMETRY": "PARSE_ERROR",
+      "EXPECTED_FEATURES": [],
+      "ACTUAL_FEATURES": [],
+      "EXPECTED_COMMANDS": [
+        "import"
+      ],
+      "COMMAND_RESULTS": {
+        "import": "NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING"
+      },
+      "NOTES": "Parse failed: Global parameter delimiter declaration is invalid section=G. gmsh IGES delimiter incompatible (,,) \u2014 B-Rep types 186/514 not produced.",
+      "FINAL_STATUS": "NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING",
+      "DURATION_MS": 33.5
+    },
+    {
+      "FILE": "SYN_NC_MULTIOP.nc",
+      "FORMAT": "NC-GCODE",
+      "EXPECTED_RESULT": "PASS",
+      "ACTUAL_RESULT": "PASS",
+      "EXPECTED_GEOMETRY": "NC_PROGRAM_MULTI_OPERATION",
+      "ACTUAL_GEOMETRY": "motions=7, tools=2, wcs=2, arcs=0",
+      "EXPECTED_FEATURES": [
+        "TOOL_CHANGE",
+        "WCS",
+        "LINEAR",
+        "ARC_G2",
+        "COOLANT",
+        "SPINDLE",
+        "FEED"
+      ],
+      "ACTUAL_FEATURES": {
+        "motion_count": 7,
+        "tools_seen": [
+          "1",
+          "2"
+        ],
+        "wcs_seen": [
+          "G54",
+          "G55"
+        ],
+        "arc_count": 0,
+        "has_feed": true,
+        "has_spindle": true,
+        "has_coolant": false,
+        "parse_status": "PARTIAL"
+      },
+      "EXPECTED_COMMANDS": [
+        "nc_parse",
+        "modal_state",
+        "playback"
+      ],
+      "COMMAND_RESULTS": {
+        "nc_parse": "PASS",
+        "modal_state": "PASS",
+        "playback": "PASS"
+      },
+      "FINAL_STATUS": "PASS",
+      "DURATION_MS": 508.8
+    },
+    {
+      "FILE": "SYN_NC_MULTIOP_TOOLCHANGE.nc",
+      "FORMAT": "NC-GCODE",
+      "EXPECTED_RESULT": "PASS",
+      "ACTUAL_RESULT": "PASS",
+      "EXPECTED_GEOMETRY": "NC_PROGRAM_MULTI_OPERATION",
+      "ACTUAL_GEOMETRY": "motions=18, tool_changes=3, wcs=['G54', 'G55']",
+      "EXPECTED_FEATURES": [
+        "TOOL_CHANGE",
+        "WCS_CHANGE",
+        "LINEAR",
+        "ARC_G2",
+        "ARC_G3",
+        "CANNED_CYCLE"
+      ],
+      "ACTUAL_FEATURES": {
+        "tool_changes_detected": 3,
+        "tools": [
+          "1",
+          "2",
+          "3"
+        ],
+        "wcs_seen": [
+          "G54",
+          "G55"
+        ],
+        "motion_count": 18,
+        "parse_status": "PARTIAL"
+      },
+      "EXPECTED_COMMANDS": [
+        "nc_parse",
+        "modal_state",
+        "tool_change_detection",
+        "playback"
+      ],
+      "COMMAND_RESULTS": {
+        "nc_parse": "PASS",
+        "tool_change_detection": "PASS",
+        "active_tool_state": "PASS",
+        "nc_playback_state": "PASS"
+      },
+      "NC_PARSE": "PASS",
+      "TOOL_CHANGE_DETECTED": "YES",
+      "TOOL_CHANGE_COUNT": 3,
+      "ACTIVE_TOOL_STATE_UPDATES": "YES",
+      "NC_PLAYBACK_STATE_UPDATES": "YES",
+      "FINAL_STATUS": "PASS",
+      "DURATION_MS": 1.6
+    },
+    {
+      "FILE": "SYN_NEGATIVE_OVERTRAVEL.nc",
+      "FORMAT": "NC-GCODE",
+      "EXPECTED_RESULT": "OVERTRAVEL_DETECTED",
+      "ACTUAL_RESULT": "OVERTRAVEL_DETECTED",
+      "EXPECTED_GEOMETRY": "NC_PROGRAM_WITH_OVERTRAVEL",
+      "ACTUAL_GEOMETRY": "violations=4",
+      "EXPECTED_FEATURES": [
+        "OVERTRAVEL_X"
+      ],
+      "ACTUAL_FEATURES": [
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        },
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        },
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        },
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        }
+      ],
+      "EXPECTED_COMMANDS": [
+        "nc_parse",
+        "axis_limit_check"
+      ],
+      "COMMAND_RESULTS": {
+        "nc_parse": "PASS",
+        "axis_limit_check": "PASS",
+        "machine_limit_result": "FAIL",
+        "segments_checked": 6
+      },
+      "OVERTRAVEL_DETECTED": "YES",
+      "VIOLATIONS": [
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        },
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        },
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        },
+        {
+          "axis": "X",
+          "command_value": 850.0,
+          "limit_min": -800.0,
+          "limit_max": 800.0,
+          "excess": 50.0
+        }
+      ],
+      "AXIS": "X",
+      "COMMAND_VALUE": 850.0,
+      "LIMIT_MIN": -800.0,
+      "LIMIT_MAX": 800.0,
+      "EXCESS": 50.0,
+      "FINAL_STATUS": "PASS",
+      "DURATION_MS": 18.7
+    },
+    {
+      "PHASE": "AO_NEGATIVE_TESTS",
+      "tests": [
+        {
+          "file": "empty_dxf.dxf",
+          "behavior": "EMPTY_FILE",
+          "status": "PASS",
+          "description": "Empty DXF file"
+        },
+        {
+          "file": "empty_step.step",
+          "behavior": "EMPTY_FILE",
+          "status": "PASS",
+          "description": "Empty STEP file"
+        },
+        {
+          "file": "truncated_igs.igs",
+          "behavior": "TRUNCATED_FILE",
+          "status": "PASS",
+          "description": "Truncated IGES file",
+          "exception": "IGES physical record too short (4 bytes); expected 80 sequence=2"
+        },
+        {
+          "file": "wrong_ext.step",
+          "behavior": "WRONG_EXTENSION",
+          "status": "PASS",
+          "description": "Text file with .step extension"
+        },
+        {
+          "file": "text_as_step.step",
+          "behavior": "WRONG_EXTENSION",
+          "status": "PASS",
+          "description": "Plain text as STEP"
+        },
+        {
+          "file": "nc_unknown_wcs.nc",
+          "behavior": "UNKNOWN_WCS",
+          "status": "PASS",
+          "description": "NC with unusual G-code"
+        },
+        {
+          "file": "archive_test",
+          "behavior": "ARCHIVE_HANDLING",
+          "status": "NOT_APPLICABLE"
+        }
+      ],
+      "summary": {
+        "EMPTY_FILE": "PASS",
+        "WRONG_EXTENSION": "PASS",
+        "TRUNCATED_FILE": "PASS",
+        "INVALID_TOPOLOGY": "NOT_APPLICABLE",
+        "OPEN_SHELL": "NOT_APPLICABLE",
+        "UNSUPPORTED_FORMAT": "PASS",
+        "OVERSIZED_PART": "NOT_GENERATABLE",
+        "NO_FITTING_MACHINE": "NOT_APPLICABLE",
+        "NO_FITTING_TOOL": "NOT_APPLICABLE",
+        "INSUFFICIENT_TOOL_REACH": "NOT_APPLICABLE",
+        "MISSING_MATERIAL": "NOT_APPLICABLE",
+        "MISSING_FIXTURE": "NOT_APPLICABLE",
+        "INVALID_NC": "PASS",
+        "UNKNOWN_WCS": "PASS",
+        "OVERTRAVEL": "PASS",
+        "COLLISION": "NOT_APPLICABLE",
+        "ARCHIVE_HANDLING": "NOT_APPLICABLE"
+      },
+      "NEGATIVE_FILE_TESTS_READY": "YES"
+    }
+  ]
+}

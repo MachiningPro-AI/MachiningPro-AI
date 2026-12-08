@@ -1,0 +1,20 @@
+{
+  "id": "SYN_IGES_BREP",
+  "purpose": "Attempt to generate IGES with B-Rep entities via gmsh/OCC",
+  "format": "IGES",
+  "generator": "gmsh 4.15.2 / OpenCASCADE",
+  "generator_version": "beta.10",
+  "expected_geometry": "IGES_SURFACE_MODEL (not B-Rep)",
+  "expected_features": [],
+  "expected_commands": [
+    "import"
+  ],
+  "expected_result": "NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING",
+  "notes": [
+    "gmsh/OCC IGES export produces surface-model entities (types 120/142/144)",
+    "B-Rep IGES (types 186/502-514) requires AP-209-level IGES export",
+    "gmsh IGES global section uses implicit delimiter form (,,) incompatible with canonical parser",
+    "Result: NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING"
+  ],
+  "file": "data\\synthetic_acceptance\\SYN_IGES_BREP.iges"
+}

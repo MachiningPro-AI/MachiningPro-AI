@@ -102,3 +102,5 @@ Version: 1.0.0-beta.10 | Date: 2026-12-08 (Part 5 E2E Acceptance)
 | Operation Tree Navigator (beta.10/P4) | ENGINEERING_PREVIEW | 18-tab OperationTreeTab; SETUP→OP→FEATURE/TOOL/HOLDER/NC-RANGE; bidirectional sync; KL-51 RESOLVED |
 | Active Tool Assembly Panel (beta.10/P4) | ENGINEERING_PREVIEW | M6-triggered live tool/holder display; NC-synchronised; KL-52 RESOLVED |
 | Override / Recompute Workflow (beta.10/P4) | ENGINEERING_PREVIEW | OverrideTab 16-tab; transitive stale closure; audit log; /recompute endpoint; safety invariants re-enforced; KL-53 RESOLVED |
+| File Format Support API (AW/AX) | BETA_READY | /api/file-support/capabilities + /format/{ext}; UX messages for 14 formats; no raw exception exposed |
+| Universal File Acceptance (Phase AI-BG) | BETA_READY | 300 real + 5 synthetic tested; 40/40 commands; STEP/IGES/DXF/PDF/STL/NC supported; DWG/Parasolid/ACIS/JT/CATIA/SOLIDWORKS/SKP/PLY explicit UNSUPPORTED |

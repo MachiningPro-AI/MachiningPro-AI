@@ -1,0 +1,18 @@
+{
+  "id": "SYN_STEP_POCKET_PART",
+  "purpose": "STEP part with milled pocket",
+  "format": "STEP",
+  "expected_geometry": "BOX_WITH_POCKET",
+  "expected_features": [
+    "POCKET",
+    "PLANAR_FACE"
+  ],
+  "expected_commands": [
+    "import",
+    "feature_recognition",
+    "autocam"
+  ],
+  "expected_result": "PASS",
+  "generator_version": "beta.10",
+  "file": "D:\\makina_ogrenmesi\\MachiningPro_AI_NEXT\\data\\synthetic_acceptance\\SYN_STEP_POCKET_PART_manifest.json"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "SYN_DXF_PROFILE",
+  "purpose": "DXF 2D profile with arcs and dimensions",
+  "format": "DXF",
+  "expected_geometry": "2D_PROFILE_ARC_LINE",
+  "expected_features": [
+    "PROFILE",
+    "ARC",
+    "DIMENSION"
+  ],
+  "expected_commands": [
+    "import",
+    "dxf_parse",
+    "drawing_intelligence"
+  ],
+  "expected_result": "PASS",
+  "generator_version": "beta.10",
+  "file": "D:\\makina_ogrenmesi\\MachiningPro_AI_NEXT\\data\\synthetic_acceptance\\SYN_DXF_PROFILE.dxf"
+}

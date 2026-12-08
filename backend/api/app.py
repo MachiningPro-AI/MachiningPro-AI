@@ -58,6 +58,7 @@ from .process_planning import router as process_planning_router
 from .process_routes import router as process_routes_router
 from .autonomous import router as autonomous_router
 from .production_readiness import router as production_readiness_router
+from .file_support import router as file_support_router
 from .reports import router as reports_router
 from .scheduling import router as scheduling_router
 from .selection import router as selection_router
@@ -173,6 +174,7 @@ app.include_router(autocam_router)
 app.include_router(full_analysis_router)
 app.include_router(production_readiness_router)
 app.include_router(autonomous_router)
+app.include_router(file_support_router)
 
 
 # ---------------------------------------------------------------------------

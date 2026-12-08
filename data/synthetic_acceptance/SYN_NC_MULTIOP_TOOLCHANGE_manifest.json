@@ -1,0 +1,25 @@
+{
+  "id": "SYN_NC_MULTIOP_TOOLCHANGE",
+  "purpose": "NC with 3 tool changes, 2 WCS (G54/G55), G0/G1/G2/G3, canned cycle G83, coolant M3/M5",
+  "format": "NC-GCODE",
+  "generator": "MachiningPro_AI_universal_acceptance.py",
+  "generator_version": "beta.10",
+  "expected_geometry": "NC_PROGRAM_MULTI_OPERATION",
+  "expected_features": [
+    "TOOL_CHANGE",
+    "WCS_CHANGE",
+    "LINEAR",
+    "ARC_G2",
+    "ARC_G3",
+    "CANNED_CYCLE"
+  ],
+  "expected_commands": [
+    "nc_parse",
+    "modal_state",
+    "tool_change_detection",
+    "playback"
+  ],
+  "expected_result": "PASS",
+  "file": "data\\synthetic_acceptance\\SYN_NC_MULTIOP_TOOLCHANGE.nc",
+  "line_count": 44
+}

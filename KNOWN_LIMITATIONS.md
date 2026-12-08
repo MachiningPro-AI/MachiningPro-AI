@@ -367,3 +367,32 @@ Gühring official catalog (Article 5514). d2 h6 = 10.00 mm. Note: d2 ≠ d1 for 
 size (shank oversized at 10.0 mm vs. 9.0 mm cutting diameter). Catalog record,
 regression test, and qualification documentation updated.  
 `shank_diameter_mm=10.0 · KL56_STATUS=RESOLVED · LOW_BLOCKERS=0`
+
+
+---
+
+## 11. File Format Support (UNIVERSAL_FILE_FORMAT_COMMAND_ACCEPTANCE_01)
+
+**KL-57 — gmsh IGES export incompatible with canonical IGES parser**
+gmsh/OpenCASCADE generates IGES files using an implicit delimiter form (`,,`) in the
+global section. The canonical MachiningPro IGES parser requires the standard `1H,`
+delimiter. Additionally, gmsh IGES does not produce B-Rep entity types 186/514 (AP-209
+level). Consequence: gmsh-generated IGES files cannot be re-imported through the
+canonical IGES pipeline. IGES files exported from CATIA V5, NX, or SolidWorks via their
+IGES translators are unaffected.
+*Impact:* Synthetic IGES B-Rep test returns NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING.
+*Status:* KNOWN_LIMITATION — no workaround without replacing the gmsh export backend.
+
+**KL-58 — IGES open-surface CATIA V5 exports: closed body not verifiable**
+CATIA V5 IGES exports of sheet-metal or surface models produce open-shell entities
+(IGES type 128 NURBS surface, type 144 trimmed surface, type 186 B-Rep shell absent).
+The canonical IGES importer reads these as surface models. Feature recognition and CAM
+planning require a closed solid body and return NOT_VERIFIABLE / PARTIAL for open-shell IGES.
+*Impact:* 3 real IGES files from olcum_denemeleri report FAIL/PARTIAL (OPEN_SHELL).
+*Status:* PRE_EXISTING — HARD_RULE_13: open IGES surfaces are never converted to artificial solids.
+
+**KL-59 — DWG requires conversion adapter (not natively supported)**
+DWG is a proprietary Autodesk binary format. No open-source canonical adapter exists.
+Users must convert DWG to DXF via AutoCAD, LibreCAD, or ODA File Converter before import.
+*Impact:* 79 DWG files in the real dataset are classified UNSUPPORTED.
+*Status:* KNOWN_LIMITATION — DWG support requires a commercial or ODA-licensed adapter.

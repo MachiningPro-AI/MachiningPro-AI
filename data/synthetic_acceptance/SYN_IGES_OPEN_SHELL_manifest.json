@@ -1,0 +1,14 @@
+{
+  "id": "SYN_IGES_OPEN_SHELL",
+  "purpose": "IGES file with open shell \u2014 should report PARTIAL not fake PASS",
+  "format": "IGES",
+  "expected_geometry": "OPEN_SHELL_SURFACE",
+  "expected_features": [],
+  "expected_commands": [
+    "import",
+    "topology_check"
+  ],
+  "expected_result": "PARTIAL_NOT_BREP",
+  "generator_version": "beta.10",
+  "file": "D:\\makina_ogrenmesi\\MachiningPro_AI_NEXT\\data\\synthetic_acceptance\\SYN_IGES_OPEN_SHELL_manifest.json"
+}
