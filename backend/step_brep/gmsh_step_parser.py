@@ -10,7 +10,9 @@ HARD RULES:
   - IN_HOUSE_BENCHMARK files must be labelled sample_origin=IN_HOUSE_BENCHMARK.
   - REAL_EXTERNAL_SAMPLE label is NEVER assigned by this module.
   - is_dispatchable=False and production_released=False always.
-  - gmsh is finalized after every call (clean state for next call).
+  - gmsh is initialized once at module load (main thread); model is
+    cleared between calls via gmsh.clear() rather than finalize/initialize,
+    which registers signal handlers and fails in worker threads.
 """
 
 from __future__ import annotations
@@ -22,6 +24,15 @@ from dataclasses import dataclass, field
 
 # gmsh is a project dependency (pyproject.toml: gmsh==4.15.2)
 import gmsh  # type: ignore[import]
+
+# Initialize once at module import time (main thread) so that signal handlers
+# are registered correctly.  Worker threads must NOT call gmsh.initialize() or
+# gmsh.finalize() — use gmsh.clear() inside the lock instead.
+try:
+    gmsh.initialize(["-v", "0"])
+    _GMSH_INITIALIZED: bool = True
+except Exception:  # already initialized or env without signal support
+    _GMSH_INITIALIZED = gmsh.isInitialized()
 
 __all__ = [
     "StepFaceSummary",
@@ -239,7 +250,8 @@ def parse_step_file(
 
     with _gmsh_lock:
         try:
-            gmsh.initialize(["-v", "0"])
+            # Reset model state without reinitializing (initialize is main-thread-only).
+            gmsh.clear()
             gmsh.model.add("step_parse")
             gmsh.model.occ.importShapes(path)
             gmsh.model.occ.synchronize()
@@ -251,7 +263,7 @@ def parse_step_file(
 
             body_count = len(volumes)
             if body_count == 0:
-                gmsh.finalize()
+                gmsh.clear()
                 return StepImportRecord(
                     status="FAILED",
                     source_path=path,
@@ -320,7 +332,7 @@ def parse_step_file(
                     "Stock/fixture relationship is UNKNOWN_TRANSFORM until manually reviewed."
                 )
 
-            gmsh.finalize()
+            gmsh.clear()
             return StepImportRecord(
                 status="PASS",
                 source_path=path,
@@ -341,7 +353,7 @@ def parse_step_file(
 
         except Exception as exc:  # noqa: BLE001
             try:
-                gmsh.finalize()
+                gmsh.clear()
             except Exception:  # noqa: BLE001
                 pass
             return StepImportRecord(

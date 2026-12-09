@@ -150,9 +150,9 @@ function LibraryCard({
           )}
 
           {/* ISO groups if present */}
-          {lib.metadata?.iso_groups && Array.isArray(lib.metadata.iso_groups) && (
+          {Array.isArray(lib.metadata?.iso_groups) && (
             <div className="flex items-center gap-1 ml-2">
-              {(lib.metadata.iso_groups as string[]).map((g) => (
+              {(lib.metadata.iso_groups as string[]).map((g: string) => (
                 <span key={g} className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--tp-surface-3)] text-[var(--tp-text-2)]">
                   ISO {g}
                 </span>
@@ -209,10 +209,9 @@ export default function LibrariesHubPage() {
   useEffect(() => {
     setLoading(true)
     setError(null)
-    api
-      .get<LibraryHub>('/api/libraries/')
-      .then((r) => {
-        setHub(r.data)
+    api<LibraryHub>('/libraries/')
+      .then((data) => {
+        setHub(data)
       })
       .catch((e) => {
         setError(e?.message ?? 'Failed to load library hub')

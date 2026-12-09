@@ -41,18 +41,15 @@ export interface LibrarySummary {
 }
 
 export async function fetchLibraryHub(): Promise<LibraryHub> {
-  const r = await api.get<LibraryHub>('/api/libraries/')
-  return r.data
+  return await api<LibraryHub>('/libraries/')
 }
 
 export async function fetchLibrarySummary(): Promise<LibrarySummary> {
-  const r = await api.get<LibrarySummary>('/api/libraries/summary')
-  return r.data
+  return await api<LibrarySummary>('/libraries/summary')
 }
 
 export async function fetchLibraryDetail(libraryType: string): Promise<LibraryRecord> {
-  const r = await api.get<LibraryRecord>(`/api/libraries/${libraryType}`)
-  return r.data
+  return await api<LibraryRecord>(`/libraries/${libraryType}`)
 }
 
 // Extended library services -- Part 2 Phases W-AL
@@ -149,8 +146,7 @@ export interface ImportResult {
 // Standards
 
 export async function fetchStandards(): Promise<{ total: number; standards: StandardRecord[]; note: string }> {
-  const r = await api.get('/api/standards/')
-  return r.data
+  return await api<{ total: number; standards: StandardRecord[]; note: string }>('/standards/')
 }
 
 export async function fetchStandardsSummary(): Promise<{
@@ -159,8 +155,7 @@ export async function fetchStandardsSummary(): Promise<{
   by_validation_status: Record<string, number>
   domains: string[]
 }> {
-  const r = await api.get('/api/standards/summary')
-  return r.data
+  return await api<{ total: number; by_domain: Record<string, number>; by_validation_status: Record<string, number>; domains: string[] }>('/standards/summary')
 }
 
 export async function fetchStandardRelationships(): Promise<{
@@ -168,51 +163,46 @@ export async function fetchStandardRelationships(): Promise<{
   relationships: Record<string, StandardRecord[]>
   note: string
 }> {
-  const r = await api.get('/api/standards/relationships')
-  return r.data
+  return await api<{ relationship_count: number; relationships: Record<string, StandardRecord[]>; note: string }>('/standards/relationships')
 }
 
 // Cost data
 
 export async function fetchCostData(scope?: string): Promise<{ total: number; records: CostRecord[]; note: string }> {
   const params = scope ? { scope } : {}
-  const r = await api.get('/api/cost-data/', { params })
-  return r.data
+  const qs = params ? '?' + new URLSearchParams(params as Record<string,string>).toString() : ''
+  return await api<{ total: number; records: CostRecord[]; note: string }>(`/cost-data/${qs}`)
 }
 
 export async function fetchCostSummary(): Promise<{
   total: number; by_scope: Record<string, number>; by_cost_type: Record<string, number>; canonical_records_read_only: boolean
 }> {
-  const r = await api.get('/api/cost-data/summary')
-  return r.data
+  return await api<{ total: number; by_scope: Record<string, number>; by_cost_type: Record<string, number>; canonical_records_read_only: boolean }>('/cost-data/summary')
 }
 
 export async function createCostRecord(body: {
   scope: string; cost_type: string; rate: number; unit: string; currency: string
   machine_id?: string; note?: string; source?: string
 }): Promise<CostRecord> {
-  const r = await api.post('/api/cost-data/', body)
-  return r.data
+  return await api<CostRecord>('/cost-data/', { method: 'POST', body: JSON.stringify(body) })
 }
 
 export async function deleteCostRecord(id: string): Promise<void> {
-  await api.delete(`/api/cost-data/${id}`)
+  await api<void>(`/cost-data/${id}`, { method: 'DELETE' })
 }
 
 // RFQ
 
 export async function fetchRfqs(): Promise<{ total: number; rfqs: RfqRecord[] }> {
-  const r = await api.get('/api/rfq/')
-  return r.data
+  return await api<{ total: number; rfqs: RfqRecord[] }>('/rfq/')
 }
 
 export async function createRfq(body: Partial<RfqRecord>): Promise<RfqRecord> {
-  const r = await api.post('/api/rfq/', body)
-  return r.data
+  return await api<RfqRecord>('/rfq/', { method: 'POST', body: JSON.stringify(body) })
 }
 
 export async function deleteRfq(rfq_id: string): Promise<void> {
-  await api.delete(`/api/rfq/${rfq_id}`)
+  await api<void>(`/rfq/${rfq_id}`, { method: 'DELETE' })
 }
 
 // User / Company library
@@ -220,35 +210,32 @@ export async function deleteRfq(rfq_id: string): Promise<void> {
 export async function fetchUserLibraryRecords(params?: {
   owner?: string; category?: string
 }): Promise<{ total: number; records: UserLibraryRecord[]; supported_categories: string[] }> {
-  const r = await api.get('/api/user-library/', { params })
-  return r.data
+  const qs2 = params ? '?' + new URLSearchParams(params as Record<string,string>).toString() : ''
+  return await api<{ total: number; records: UserLibraryRecord[]; supported_categories: string[] }>(`/user-library/${qs2}`)
 }
 
 export async function createUserLibraryRecord(body: {
   owner: string; category: string; name: string; data: Record<string, unknown>
   kind?: string; source_canonical_id?: string
 }): Promise<UserLibraryRecord> {
-  const r = await api.post('/api/user-library/', body)
-  return r.data
+  return await api<UserLibraryRecord>('/user-library/', { method: 'POST', body: JSON.stringify(body) })
 }
 
 export async function updateUserLibraryRecord(
   id: string,
   body: { name?: string; data?: Record<string, unknown>; active?: boolean }
 ): Promise<UserLibraryRecord> {
-  const r = await api.put(`/api/user-library/${id}`, body)
-  return r.data
+  return await api<UserLibraryRecord>(`/user-library/${id}`, { method: 'PUT', body: JSON.stringify(body) })
 }
 
 export async function deleteUserLibraryRecord(id: string): Promise<void> {
-  await api.delete(`/api/user-library/${id}`)
+  await api<void>(`/user-library/${id}`, { method: 'DELETE' })
 }
 
 export async function importUserLibraryRecords(body: {
   content: string; fmt: string; category: string; owner: string; commit: boolean
 }): Promise<ImportResult> {
-  const r = await api.post('/api/user-library/import', body)
-  return r.data
+  return await api<ImportResult>('/user-library/import', { method: 'POST', body: JSON.stringify(body) })
 }
 
 export function exportUserLibraryUrl(params: {

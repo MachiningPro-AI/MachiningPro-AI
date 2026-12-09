@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchStandards, fetchStandardsSummary, fetchStandardRelationships, type StandardRecord } from '../services/libraries'
+import { fetchStandards, fetchStandardsSummary, type StandardRecord } from '../services/libraries'
 
 // Phase AG -- Standards Library UI
 // Displays metadata only. No standard body text is stored or reproduced.

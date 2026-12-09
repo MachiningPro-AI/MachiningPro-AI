@@ -303,7 +303,7 @@ export default function WorkflowPage() {
       formData.append('file', file)
       const resp = await fetch('/api/cad-upload', {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: { Authorization: `Bearer ${getAuthToken()}` },
         body: formData,
       })
       if (!resp.ok) throw new Error(`${resp.status}: ${await resp.text()}`)
