@@ -14,11 +14,9 @@ services:
     env: python
     plan: free
     branch: main
-    # libglu1-mesa: required by gmsh Python wheel for 3D tessellation (libGLU.so.1).
-    # Installed via nativePackages so Render handles system-package installation with
-    # the correct privileges, without needing sudo in buildCommand.
-    nativePackages:
-      - name: libglu1-mesa
+    # libglu1-mesa is required by gmsh for 3D tessellation (libGLU.so.1).
+    # Configure via Render web UI → Settings → Native Packages → libglu1-mesa
+    # so Render installs it with the correct privileges.
     buildCommand: cd frontend/app && npm ci && npm run build && cd ../.. && pip install .
     startCommand: uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
