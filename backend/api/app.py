@@ -60,6 +60,9 @@ from .autonomous import router as autonomous_router
 from .production_readiness import router as production_readiness_router
 from .file_support import router as file_support_router
 from .libraries import router as libraries_router
+from .fixture_library import router as fixture_library_router
+from .controller_library import controllers_router, postprocessors_router
+from .cutting_data_library import router as cutting_data_library_router
 from .reports import router as reports_router
 from .scheduling import router as scheduling_router
 from .selection import router as selection_router
@@ -177,6 +180,10 @@ app.include_router(production_readiness_router)
 app.include_router(autonomous_router)
 app.include_router(file_support_router)
 app.include_router(libraries_router)
+app.include_router(fixture_library_router)
+app.include_router(controllers_router)
+app.include_router(postprocessors_router)
+app.include_router(cutting_data_library_router)
 
 
 # ---------------------------------------------------------------------------

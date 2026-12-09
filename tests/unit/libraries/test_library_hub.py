@@ -166,8 +166,9 @@ class TestLibraryTypeStatus:
     def test_post_processors_engineering_preview(self):
         assert self.by_type["POST_PROCESSORS"].status == "ENGINEERING_PREVIEW"
 
-    def test_controllers_not_available(self):
-        assert self.by_type["CONTROLLERS"].status == "NOT_AVAILABLE"
+    def test_controllers_engineering_preview(self):
+        # Promoted from NOT_AVAILABLE in Part 2 (controller_library.catalog)
+        assert self.by_type["CONTROLLERS"].status == "ENGINEERING_PREVIEW"
 
     def test_standards_not_available(self):
         assert self.by_type["STANDARDS"].status == "NOT_AVAILABLE"
@@ -292,8 +293,9 @@ class TestLibraryDetailAPI:
 
     def test_unavailable_type_still_returned(self):
         from backend.api.libraries import get_library_detail
-        detail = get_library_detail("controllers")
-        assert detail["library_type"] == "CONTROLLERS"
+        # STANDARDS is a stable NOT_AVAILABLE type
+        detail = get_library_detail("standards")
+        assert detail["library_type"] == "STANDARDS"
         assert detail["status"] == "NOT_AVAILABLE"
 
 

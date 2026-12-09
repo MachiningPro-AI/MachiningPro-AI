@@ -286,7 +286,7 @@ def _build_registry() -> list[LibraryRecord]:
             record_count=len(_TABLE),
             source_module="backend.cutting_tools.cutting_parameters",
             persistence=PersistenceType.IN_MEMORY,
-            api_prefix="/api/cutting-parameters",
+            api_prefix="/api/cutting-data",
             frontend_path="/app/resources/cutting-tools/parameters",
             provenance="MANUFACTURER_PUBLISHED",
             provenance_status="MANUFACTURER_STARTING_VALUE",
@@ -330,7 +330,7 @@ def _build_registry() -> list[LibraryRecord]:
             record_count=len(fixtures),
             source_module="backend.manufacturing.fixture_seed",
             persistence=PersistenceType.IN_MEMORY,
-            api_prefix=None,
+            api_prefix="/api/fixtures",
             frontend_path=None,
             provenance="MANUFACTURER_CATALOG + ENGINEERING_REFERENCE",
             provenance_status="LIBRARY_EVIDENCE",
@@ -375,7 +375,7 @@ def _build_registry() -> list[LibraryRecord]:
             record_count=len(pp_profiles),
             source_module="backend.nc.postprocessor",
             persistence=PersistenceType.IN_MEMORY,
-            api_prefix="/api/nc-generation",
+            api_prefix="/api/postprocessors",
             frontend_path=None,
             provenance="ENGINEERING_PREVIEW",
             provenance_status="TEST_ONLY",
@@ -426,19 +426,23 @@ def _build_registry() -> list[LibraryRecord]:
     ))
 
     # ── CONTROLLERS ───────────────────────────────────────────────────────────
+    # Controller library now available via controller_library.catalog
     records.append(LibraryRecord(
         library_type=LibraryType.CONTROLLERS,
         display_name="CNC Controller Library",
         description="CNC controller profiles and G-code dialect specifications.",
-        status=LibraryStatus.NOT_AVAILABLE,
-        record_count=0,
-        source_module="",
-        persistence=PersistenceType.NOT_AVAILABLE,
-        api_prefix=None,
+        status=LibraryStatus.ENGINEERING_PREVIEW,
+        record_count=3,
+        source_module="backend.controller_library.catalog",
+        persistence=PersistenceType.IN_MEMORY,
+        api_prefix="/api/controllers",
         frontend_path=None,
-        provenance="NOT_AVAILABLE",
-        provenance_status="NOT_AVAILABLE",
-        limitations=["No controller library implemented; planned for future release."],
+        provenance="DERIVED_FROM_POSTPROCESSOR_EVIDENCE",
+        provenance_status="ENGINEERING_PREVIEW",
+        limitations=[
+            "Engineering-preview approximations only.",
+            "No real CNC controller certified.",
+        ],
     ))
 
     # ── STANDARDS ─────────────────────────────────────────────────────────────
