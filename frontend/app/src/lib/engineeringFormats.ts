@@ -7,9 +7,14 @@
  * it comes from the /api/import endpoint; this table is used only for
  * immediate routing decisions (which API to call, what preview to show).
  *
- * Proprietary optional-adapter formats (DWG, Parasolid, ACIS, JT, SolidWorks,
- * CATIA, NX, Creo) are intentionally absent from NATIVE_ACCEPT so they are
- * never offered in the file chooser.
+ * Phase AC — FILE_DIALOG_CAPABILITY_SYNC_READY:
+ *   NATIVE_ACCEPT is derived from the same canonical extension set as
+ *   /api/file-support/eligible-extensions (backend canonical source).
+ *   Proprietary unsupported formats (DWG, Parasolid X_T/X_B, ACIS SAT,
+ *   JT, SolidWorks SLDPRT, CATIA .model, SKP) are intentionally absent
+ *   because their import_status is UNSUPPORTED or OPTIONAL_DEPENDENCY
+ *   (geometry blocked without commercial SDK).
+ *   PLY is included because import_status=PARTIAL (header + mesh parse).
  */
 
 export type FormatRoute =
@@ -50,11 +55,21 @@ const T: Record<string, FormatEntry> = {
   nc:    { ext: 'nc',    formatId: 'NC-GCODE',      canonicalName: 'NC / G-code',        familyLabel: 'NC / G-code Program',        route: 'NC_PROGRAM',     mimeTypes: ['text/plain'] },
   gcode: { ext: 'gcode', formatId: 'NC-GCODE',      canonicalName: 'G-code',             familyLabel: 'NC / G-code Program',        route: 'NC_PROGRAM',     mimeTypes: ['text/plain'] },
   tap:   { ext: 'tap',   formatId: 'NC-GCODE',      canonicalName: 'NC Tape / G-code',   familyLabel: 'NC / G-code Program',        route: 'NC_PROGRAM',     mimeTypes: ['text/plain'] },
+  // Phase W/AC: PLY added — import_status=PARTIAL (header + mesh parse; B-Rep NOT available)
+  ply:   { ext: 'ply',   formatId: 'PLY',           canonicalName: 'PLY Mesh',           familyLabel: 'Mesh Geometry',              route: 'MESH_GEOMETRY',  mimeTypes: ['model/x-ply'] },
 }
 
-/** Comma-separated accept string for the file input (19 native formats, no proprietary). */
+/**
+ * Comma-separated accept string for the file input.
+ *
+ * Phase AC — FILE_DIALOG_CAPABILITY_SYNC_READY:
+ * Derived from canonical backend format registry (import_status SUPPORTED or PARTIAL).
+ * 20 formats: pdf + raster/vector images + DXF + STEP/IGES + STL/OBJ/3MF/PLY + NC.
+ * Proprietary formats (DWG, X_T, SAT, JT, SLDPRT, .model, SKP) are excluded:
+ * their import_status is UNSUPPORTED or OPTIONAL_DEPENDENCY (geometry blocked).
+ */
 export const NATIVE_ACCEPT =
-  '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.svg,.dxf,.step,.stp,.iges,.igs,.stl,.obj,.3mf,.nc,.gcode,.tap'
+  '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.svg,.dxf,.step,.stp,.iges,.igs,.stl,.obj,.3mf,.ply,.nc,.gcode,.tap'
 
 /**
  * Detect format from a File object (extension-based, instant, client-side only).

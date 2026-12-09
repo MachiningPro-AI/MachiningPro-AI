@@ -334,68 +334,124 @@ _REGISTRY: list[FormatCapability] = [
         format_id="PARASOLID-XT",
         display_name="Parasolid (X_T / X_B)",
         extensions=[".x_t", ".x_b"],
-        import_status=UNSUPPORTED,
-        parse_status=UNSUPPORTED,
-        view_status=UNSUPPORTED,
-        brep_status=UNSUPPORTED,
+        format_class=FORMAT_CLASS_SOLID_MODEL,
+        import_mode=OPTIONAL_DEPENDENCY,
+        view_mode=OPTIONAL_DEPENDENCY,
+        geometry_fidelity="NOT_VERIFIABLE",
+        import_status=OPTIONAL_DEPENDENCY,
+        parse_status=OPTIONAL_DEPENDENCY,
+        view_status=OPTIONAL_DEPENDENCY,
+        brep_capable=OPTIONAL_DEPENDENCY,
+        mesh_capable=NOT_APPLICABLE,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=OPTIONAL_DEPENDENCY,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=OPTIONAL_DEPENDENCY,
+        manufacturing_analysis_eligible=OPTIONAL_DEPENDENCY,
+        brep_status=OPTIONAL_DEPENDENCY,
         mesh_status=UNSUPPORTED,
         drawing_status=NOT_APPLICABLE,
-        feature_recognition=UNSUPPORTED,
-        dimension_extraction=UNSUPPORTED,
+        feature_recognition=OPTIONAL_DEPENDENCY,
+        dimension_extraction=OPTIONAL_DEPENDENCY,
         gdt_status=UNSUPPORTED,
-        cam_eligible=UNSUPPORTED,
-        simulation_eligible=NOT_APPLICABLE,
-        digital_twin_eligible=NOT_APPLICABLE,
+        cam_eligible=OPTIONAL_DEPENDENCY,
+        simulation_eligible=OPTIONAL_DEPENDENCY,
+        digital_twin_eligible=OPTIONAL_DEPENDENCY,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
-        deployment_status=UNSUPPORTED,
+        dependency_status=OPTIONAL_DEPENDENCY,
+        license_requirement="Siemens Parasolid kernel SDK (commercial)",
+        deployment_status=OPTIONAL_DEPENDENCY,
         dependencies=["Parasolid kernel license (Siemens — commercial)"],
+        limitations=[
+            "Full B-Rep geometry requires Siemens Parasolid SDK",
+            "X_T text header metadata parseable without SDK",
+            "IMPORT_MODE=OPTIONAL_DEPENDENCY: "
+            "recognition and header parse succeed; geometry blocked",
+        ],
         upgrade_path="Export to STEP from NX, Solid Edge, or any Parasolid-based CAD",
     ),
     FormatCapability(
         format_id="ACIS-SAT",
         display_name="ACIS (SAT / SAB)",
         extensions=[".sat", ".sab"],
-        import_status=UNSUPPORTED,
-        parse_status=UNSUPPORTED,
-        view_status=UNSUPPORTED,
-        brep_status=UNSUPPORTED,
+        format_class=FORMAT_CLASS_SOLID_MODEL,
+        import_mode=OPTIONAL_DEPENDENCY,
+        view_mode=OPTIONAL_DEPENDENCY,
+        geometry_fidelity="NOT_VERIFIABLE",
+        import_status=OPTIONAL_DEPENDENCY,
+        parse_status=OPTIONAL_DEPENDENCY,
+        view_status=OPTIONAL_DEPENDENCY,
+        brep_capable=OPTIONAL_DEPENDENCY,
+        mesh_capable=NOT_APPLICABLE,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=OPTIONAL_DEPENDENCY,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=OPTIONAL_DEPENDENCY,
+        manufacturing_analysis_eligible=OPTIONAL_DEPENDENCY,
+        brep_status=OPTIONAL_DEPENDENCY,
         mesh_status=UNSUPPORTED,
         drawing_status=NOT_APPLICABLE,
-        feature_recognition=UNSUPPORTED,
-        dimension_extraction=UNSUPPORTED,
+        feature_recognition=OPTIONAL_DEPENDENCY,
+        dimension_extraction=OPTIONAL_DEPENDENCY,
         gdt_status=UNSUPPORTED,
-        cam_eligible=UNSUPPORTED,
-        simulation_eligible=NOT_APPLICABLE,
-        digital_twin_eligible=NOT_APPLICABLE,
+        cam_eligible=OPTIONAL_DEPENDENCY,
+        simulation_eligible=OPTIONAL_DEPENDENCY,
+        digital_twin_eligible=OPTIONAL_DEPENDENCY,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
-        deployment_status=UNSUPPORTED,
+        dependency_status=OPTIONAL_DEPENDENCY,
+        license_requirement="Spatial 3D ACIS Modeler SDK or Autodesk Platform SDK (commercial)",
+        deployment_status=OPTIONAL_DEPENDENCY,
         dependencies=["ACIS kernel license (Spatial — commercial)"],
+        limitations=[
+            "Full B-Rep geometry requires Spatial 3D ACIS SDK",
+            "SAT ASCII header metadata parseable without SDK",
+            "Do not classify header recognition as geometry import",
+            "IMPORT_MODE=OPTIONAL_DEPENDENCY: "
+            "recognition and header parse succeed; geometry blocked",
+        ],
         upgrade_path="Export to STEP from CATIA, Inventor, or any ACIS-based CAD",
     ),
     FormatCapability(
         format_id="JT",
-        display_name="JT (Jupiter Tessellation)",
+        display_name="JT (Jupiter Tessellation / ISO 14306:2012)",
         extensions=[".jt"],
-        import_status=UNSUPPORTED,
-        parse_status=UNSUPPORTED,
-        view_status=UNSUPPORTED,
+        format_class=FORMAT_CLASS_SOLID_MODEL,
+        import_mode=OPTIONAL_DEPENDENCY,
+        view_mode=OPTIONAL_DEPENDENCY,
+        geometry_fidelity="NOT_VERIFIABLE",
+        import_status=OPTIONAL_DEPENDENCY,
+        parse_status=OPTIONAL_DEPENDENCY,
+        view_status=OPTIONAL_DEPENDENCY,
+        brep_capable=OPTIONAL_DEPENDENCY,
+        mesh_capable=OPTIONAL_DEPENDENCY,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=OPTIONAL_DEPENDENCY,
+        pmi_capable=OPTIONAL_DEPENDENCY,
+        feature_recognition_capable=OPTIONAL_DEPENDENCY,
+        manufacturing_analysis_eligible=OPTIONAL_DEPENDENCY,
         brep_status=NOT_VERIFIABLE,
-        mesh_status=UNSUPPORTED,
+        mesh_status=OPTIONAL_DEPENDENCY,
         drawing_status=NOT_APPLICABLE,
-        feature_recognition=UNSUPPORTED,
-        dimension_extraction=UNSUPPORTED,
-        gdt_status=UNSUPPORTED,
-        cam_eligible=UNSUPPORTED,
+        feature_recognition=OPTIONAL_DEPENDENCY,
+        dimension_extraction=OPTIONAL_DEPENDENCY,
+        gdt_status=OPTIONAL_DEPENDENCY,
+        cam_eligible=OPTIONAL_DEPENDENCY,
         simulation_eligible=NOT_APPLICABLE,
         digital_twin_eligible=NOT_APPLICABLE,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
-        deployment_status=UNSUPPORTED,
+        dependency_status=OPTIONAL_DEPENDENCY,
+        license_requirement="Siemens JT Open Toolkit or Datakit CrossManager (commercial)",
+        deployment_status=OPTIONAL_DEPENDENCY,
         limitations=[
-            "JT B-Rep (XTB) extraction requires Parasolid kernel",
-            "JT visualization mesh possible with open-jt library (not integrated)",
+            "JT B-Rep (XTB) extraction requires Parasolid kernel — JT_BREP_STATUS=UNSUPPORTED",
+            "JT tessellation mesh requires Siemens JT Open Toolkit (not integrated)",
+            "JT assembly and PMI require JT Open Toolkit — "
+            "JT_ASSEMBLY_STATUS=UNSUPPORTED, JT_PMI_STATUS=UNSUPPORTED",
+            "Version header recognisable from ASCII magic bytes",
+            "GEOMETRY_FIDELITY=NOT_VERIFIABLE until toolkit is installed",
         ],
         upgrade_path="Export to STEP from NX or CAD Exchanger; or export JT LOD3 mesh",
     ),
@@ -403,9 +459,20 @@ _REGISTRY: list[FormatCapability] = [
         format_id="SOLIDWORKS",
         display_name="SolidWorks Part (SLDPRT)",
         extensions=[".sldprt"],
+        format_class=FORMAT_CLASS_SOLID_MODEL,
+        import_mode=UNSUPPORTED,
+        view_mode=UNSUPPORTED,
+        geometry_fidelity="NOT_VERIFIABLE",
         import_status=UNSUPPORTED,
         parse_status=UNSUPPORTED,
         view_status=UNSUPPORTED,
+        brep_capable=UNSUPPORTED,
+        mesh_capable=NOT_APPLICABLE,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=UNSUPPORTED,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=UNSUPPORTED,
+        manufacturing_analysis_eligible=UNSUPPORTED,
         brep_status=UNSUPPORTED,
         mesh_status=UNSUPPORTED,
         drawing_status=NOT_APPLICABLE,
@@ -417,17 +484,35 @@ _REGISTRY: list[FormatCapability] = [
         digital_twin_eligible=NOT_APPLICABLE,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
+        dependency_status=UNSUPPORTED,
+        license_requirement="SolidWorks API (SolidWorks installed, commercial) or eDrawings SDK",
         deployment_status=UNSUPPORTED,
         dependencies=["SolidWorks API (commercial) or eDrawings"],
-        upgrade_path="File → Save As → STEP/IGES from SolidWorks",
+        limitations=[
+            "OLE/COM compound document binary format; no open-source parser available",
+            "Native SolidWorks import is unavailable without SolidWorks installed",
+            "SLDPRT_IMPORT_MODE=UNSUPPORTED",
+        ],
+        upgrade_path="In SolidWorks: File → Save As → STEP (*.step) or IGES (*.iges)",
     ),
     FormatCapability(
         format_id="CATIA_V4",
         display_name="CATIA V4 (.model)",
         extensions=[".model"],
+        format_class=FORMAT_CLASS_SOLID_MODEL,
+        import_mode=UNSUPPORTED,
+        view_mode=UNSUPPORTED,
+        geometry_fidelity="NOT_VERIFIABLE",
         import_status=UNSUPPORTED,
         parse_status=UNSUPPORTED,
         view_status=UNSUPPORTED,
+        brep_capable=UNSUPPORTED,
+        mesh_capable=NOT_APPLICABLE,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=UNSUPPORTED,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=UNSUPPORTED,
+        manufacturing_analysis_eligible=UNSUPPORTED,
         brep_status=UNSUPPORTED,
         mesh_status=UNSUPPORTED,
         drawing_status=NOT_APPLICABLE,
@@ -439,17 +524,35 @@ _REGISTRY: list[FormatCapability] = [
         digital_twin_eligible=NOT_APPLICABLE,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
+        dependency_status=UNSUPPORTED,
+        license_requirement="CATIA V4/V5 or CAD Exchanger (commercial)",
         deployment_status=UNSUPPORTED,
         dependencies=["CATIA V4/V5 or CAD Exchanger (commercial)"],
-        upgrade_path="Open in CATIA and export to STEP/IGES",
+        limitations=[
+            "EBCDIC-encoded binary format; no open-source CATIA V4 adapter available",
+            "File identification is NOT geometry import (do not confuse the two)",
+            "CATIA_MODEL_IMPORT_MODE=UNSUPPORTED",
+        ],
+        upgrade_path="Open in CATIA V4/V5 and export to STEP (AP214/AP242) or IGES",
     ),
     FormatCapability(
         format_id="SKETCHUP",
         display_name="SketchUp (SKP)",
         extensions=[".skp"],
+        format_class=FORMAT_CLASS_MESH,
+        import_mode=UNSUPPORTED,
+        view_mode=UNSUPPORTED,
+        geometry_fidelity="NOT_VERIFIABLE",
         import_status=UNSUPPORTED,
         parse_status=UNSUPPORTED,
         view_status=UNSUPPORTED,
+        brep_capable=UNSUPPORTED,
+        mesh_capable=UNSUPPORTED,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=UNSUPPORTED,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=UNSUPPORTED,
+        manufacturing_analysis_eligible=UNSUPPORTED,
         brep_status=UNSUPPORTED,
         mesh_status=UNSUPPORTED,
         drawing_status=NOT_APPLICABLE,
@@ -461,18 +564,37 @@ _REGISTRY: list[FormatCapability] = [
         digital_twin_eligible=NOT_APPLICABLE,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
+        dependency_status=UNSUPPORTED,
+        license_requirement="SketchUp API (Ruby SDK) or SketchUp C API (Trimble — commercial)",
         deployment_status=UNSUPPORTED,
-        upgrade_path="File → Export → 3D Model → OBJ/STL from SketchUp",
+        limitations=[
+            "Proprietary binary format (UTF-16 header + Ruby data store)",
+            "Mesh extraction requires SketchUp API — not integrated",
+            "SKP_IMPORT_MODE=UNSUPPORTED",
+            "B-Rep is NOT available even with mesh extraction",
+        ],
+        upgrade_path="In SketchUp: File → Export → 3D Model → OBJ or STL, then re-import",
     ),
     FormatCapability(
         format_id="PLY",
-        display_name="PLY (Polygon File Format)",
+        display_name="PLY (Polygon File Format / Stanford PLY)",
         extensions=[".ply"],
-        import_status=UNSUPPORTED,
-        parse_status=UNSUPPORTED,
-        view_status=UNSUPPORTED,
+        format_class=FORMAT_CLASS_MESH,
+        import_mode=PARTIAL,
+        view_mode=PARTIAL,
+        geometry_fidelity="TESSELLATED_MESH",
+        import_status=PARTIAL,
+        parse_status=PARTIAL,
+        view_status=PARTIAL,
+        brep_capable=UNSUPPORTED,
+        mesh_capable=PARTIAL,
+        drawing_capable=NOT_APPLICABLE,
+        assembly_capable=NOT_APPLICABLE,
+        pmi_capable=NOT_APPLICABLE,
+        feature_recognition_capable=UNSUPPORTED,
+        manufacturing_analysis_eligible=UNSUPPORTED,
         brep_status=NOT_APPLICABLE,
-        mesh_status=UNSUPPORTED,
+        mesh_status=PARTIAL,
         drawing_status=NOT_APPLICABLE,
         feature_recognition=NOT_APPLICABLE,
         dimension_extraction=NOT_APPLICABLE,
@@ -482,8 +604,17 @@ _REGISTRY: list[FormatCapability] = [
         digital_twin_eligible=NOT_APPLICABLE,
         nc_eligible=NOT_APPLICABLE,
         roundtrip_status=UNSUPPORTED,
-        deployment_status=UNSUPPORTED,
-        upgrade_path="Convert to STL with meshlab or similar",
+        dependency_status=SUPPORTED,
+        license_requirement="NONE",
+        deployment_status=PARTIAL,
+        limitations=[
+            "PLY_VIEW_READY=YES (header parse + mesh statistics)",
+            "PLY_BREP_READY=NO (HARD RULE: mesh ≠ B-Rep)",
+            "FEATURE_RECOGNITION_STATUS=NOT_VERIFIABLE",
+            "Manufacturing B-Rep analysis unavailable from PLY mesh",
+            "ASCII, binary little-endian, and binary big-endian variants supported",
+        ],
+        upgrade_path="For manufacturing analysis, export to STEP from originating CAD application",
     ),
     FormatCapability(
         format_id="PDF",
@@ -598,77 +729,176 @@ _UX_MESSAGES: dict[str, dict[str, str]] = {
     "DWG": {
         "what_read": "File extension detected as DWG (AutoCAD binary drawing).",
         "what_not_read": "Drawing content, geometry, dimensions, and annotations were not read.",
-        "why": "DWG is a proprietary binary format. MachiningPro AI requires a free or optional conversion step.",
+        "why": (
+            "DWG is a proprietary binary format. "
+            "MachiningPro AI requires a free or optional conversion step."
+        ),
         "capabilities_available": "No capabilities available for DWG files in this release.",
-        "suggestion": "Convert to DXF using ODA File Converter (free download) or export from AutoCAD, then re-import.",
+        "suggestion": (
+            "Convert to DXF using ODA File Converter (free download) "
+            "or export from AutoCAD, then re-import."
+        ),
     },
     "PARASOLID-XT": {
-        "what_read": "File extension detected as Parasolid X_T.",
+        "what_read": (
+            "Parasolid X_T file recognised. "
+            "Text header metadata (application, file name, date, schema) parsed where present."
+        ),
         "what_not_read": "B-Rep geometry, topology, and feature data were not read.",
-        "why": "Parasolid requires a commercial kernel license not included in MachiningPro AI.",
-        "capabilities_available": "No capabilities available for Parasolid files in this release.",
-        "suggestion": "Export to STEP from NX, Solid Edge, or any Parasolid-based CAD application.",
+        "why": (
+            "Parasolid B-Rep requires the Siemens Parasolid kernel SDK, "
+            "a commercial license not included in MachiningPro AI. "
+            "IMPORT_MODE=OPTIONAL_DEPENDENCY."
+        ),
+        "capabilities_available": (
+            "Header metadata extraction available. "
+            "Geometry import, feature recognition, and CAM are unavailable "
+            "without the Parasolid SDK."
+        ),
+        "suggestion": (
+            "Export to STEP from NX, Solid Edge, or any Parasolid-based CAD application. "
+            "STEP provides full B-Rep geometry without a commercial runtime dependency."
+        ),
     },
     "ACIS-SAT": {
-        "what_read": "File extension detected as ACIS SAT.",
+        "what_read": (
+            "ACIS SAT file recognised. "
+            "ASCII header metadata (entity count, ACIS version, product ID) parsed where present."
+        ),
         "what_not_read": "B-Rep geometry and topology were not read.",
-        "why": "ACIS requires a commercial kernel license not included in MachiningPro AI.",
-        "capabilities_available": "No capabilities available for ACIS files in this release.",
-        "suggestion": "Export to STEP from CATIA, Inventor, or any ACIS-based CAD application.",
+        "why": (
+            "ACIS B-Rep requires the Spatial 3D ACIS Modeler SDK, "
+            "a commercial license not included in MachiningPro AI. "
+            "IMPORT_MODE=OPTIONAL_DEPENDENCY. "
+            "Header recognition is NOT geometry import."
+        ),
+        "capabilities_available": (
+            "Header metadata extraction available. "
+            "Geometry import, feature recognition, and CAM are unavailable without the ACIS SDK."
+        ),
+        "suggestion": (
+            "Export to STEP from CATIA, Autodesk Inventor, or any ACIS-based CAD application."
+        ),
     },
     "JT": {
-        "what_read": "File extension detected as JT (Jupiter Tessellation).",
-        "what_not_read": "Visualization mesh, B-Rep, PMI, and assembly data were not read.",
-        "why": "JT import is not yet integrated. Tessellation is possible with open-jt (not installed). JT B-Rep requires Parasolid.",
-        "capabilities_available": "No capabilities available for JT files in this release.",
-        "suggestion": "Export to STEP from NX, or use CAD Exchanger to convert to STEP.",
+        "what_read": (
+            "JT file recognised. "
+            "Version header (e.g. 'Version 8.0') identified."
+        ),
+        "what_not_read": (
+            "Visualization mesh, B-Rep, PMI, and assembly data were not read. "
+            "JT_VIEW_STATUS=UNSUPPORTED. JT_BREP_STATUS=UNSUPPORTED. "
+            "JT_ASSEMBLY_STATUS=UNSUPPORTED. JT_PMI_STATUS=UNSUPPORTED."
+        ),
+        "why": (
+            "JT tessellation requires the Siemens JT Open Toolkit (not installed). "
+            "JT B-Rep (XTB) extraction requires the Parasolid kernel. "
+            "IMPORT_MODE=OPTIONAL_DEPENDENCY."
+        ),
+        "capabilities_available": (
+            "Version recognition only. "
+            "Loaded as tessellated mesh would be available with JT Open Toolkit. "
+            "B-Rep feature recognition is unavailable without Parasolid."
+        ),
+        "suggestion": "Export to STEP from NX or use CAD Exchanger to convert to STEP.",
     },
     "SOLIDWORKS": {
-        "what_read": "File extension detected as SolidWorks SLDPRT.",
+        "what_read": "SolidWorks SLDPRT file detected (OLE/COM compound document header).",
         "what_not_read": "Part geometry, features, and design intent were not read.",
-        "why": "SolidWorks native format requires the SolidWorks API or eDrawings, neither of which is integrated.",
+        "why": (
+            "Native SolidWorks import is unavailable. "
+            "SolidWorks native format requires SolidWorks installed and licensed on this host, "
+            "or the eDrawings SDK — neither is integrated. "
+            "SLDPRT_IMPORT_MODE=UNSUPPORTED."
+        ),
         "capabilities_available": "No capabilities available for SLDPRT files in this release.",
-        "suggestion": "In SolidWorks: File → Save As → STEP (*.step). Then re-import the STEP file.",
+        "suggestion": (
+            "In SolidWorks: File → Save As → STEP (*.step) for full B-Rep analysis, "
+            "or IGES (*.iges) as an alternative. "
+            "Re-import the STEP file for manufacturing analysis."
+        ),
     },
     "CATIA_V4": {
-        "what_read": "File extension detected as CATIA V4 .model.",
+        "what_read": "CATIA V4 .model file detected (EBCDIC binary header recognised).",
         "what_not_read": "Part geometry and topology were not read.",
-        "why": "CATIA V4 binary format has no open-source adapter. CATIA V4/V5 or CAD Exchanger required.",
-        "capabilities_available": "No capabilities available for CATIA V4 files in this release.",
-        "suggestion": "Open in CATIA and export to STEP or IGES. Then re-import.",
+        "why": (
+            "CATIA V4 binary format uses EBCDIC encoding and has no open-source adapter. "
+            "CATIA V4/V5 or a commercial converter (e.g. CAD Exchanger) is required. "
+            "CATIA_MODEL_IMPORT_MODE=UNSUPPORTED. "
+            "File identification is NOT geometry import."
+        ),
+        "capabilities_available": (
+            "No capabilities available for CATIA V4 .model files in this release."
+        ),
+        "suggestion": "Open in CATIA V4 or V5 and export to STEP (AP214/AP242). Then re-import.",
     },
     "SKETCHUP": {
-        "what_read": "File extension detected as SketchUp SKP.",
+        "what_read": "SketchUp SKP file detected (binary format header recognised).",
         "what_not_read": "Model geometry and mesh data were not read.",
-        "why": "SketchUp native format requires the SketchUp API, which is not integrated.",
+        "why": (
+            "SketchUp native format requires the SketchUp API (Ruby SDK) or SketchUp C API, "
+            "which are not integrated. "
+            "SKP_IMPORT_MODE=UNSUPPORTED."
+        ),
         "capabilities_available": "No capabilities available for SKP files in this release.",
-        "suggestion": "In SketchUp: File → Export → 3D Model → OBJ or STL. Then re-import the mesh file.",
+        "suggestion": (
+            "In SketchUp: File → Export → 3D Model → OBJ or STL. "
+            "Re-import the OBJ or STL mesh file for visualization. "
+            "Note: exported mesh is TESSELLATED_MESH — B-Rep analysis unavailable."
+        ),
     },
     "PLY": {
-        "what_read": "File extension detected as PLY (Polygon File Format).",
-        "what_not_read": "Mesh data was not read.",
-        "why": "PLY import is not yet implemented in MachiningPro AI.",
-        "capabilities_available": "No capabilities available for PLY files in this release.",
-        "suggestion": "Convert to STL using meshlab, then re-import the STL file.",
+        "what_read": (
+            "PLY mesh file loaded. "
+            "Header parsed: vertex count, face count, format variant (ASCII/binary), "
+            "element properties, and embedded comments extracted."
+        ),
+        "what_not_read": (
+            "Manufacturing B-Rep analysis is unavailable. "
+            "PLY_BREP_READY=NO. FEATURE_RECOGNITION_STATUS=NOT_VERIFIABLE."
+        ),
+        "why": (
+            "PLY is a tessellated polygon mesh format. "
+            "Mesh ≠ B-Rep. No mesh-to-B-Rep reconstruction engine is present in this release."
+        ),
+        "capabilities_available": (
+            "Mesh loaded for visualization. "
+            "Vertex/face count, bounding box estimation, and mesh statistics available."
+        ),
+        "suggestion": (
+            "For manufacturing analysis, export to STEP from the originating CAD application. "
+            "PLY is suitable for visualization and mesh-based inspection only."
+        ),
     },
     "IGES_OPEN_SHELL": {
-        "what_read": "IGES file opened. Surface entities ({surface_count} surfaces in {group_count} groups) were parsed.",
+        "what_read": (
+            "IGES file opened. Surface entities "
+            "({surface_count} surfaces in {group_count} groups) were parsed."
+        ),
         "what_not_read": (
-            "Closed solid body not available. Manufacturing analysis requiring a solid body cannot proceed. "
-            "Feature recognition is surface-group based only."
+            "Closed solid body not available. Manufacturing analysis requiring a solid body "
+            "cannot proceed. Feature recognition is surface-group based only."
         ),
         "why": (
             "This IGES file contains an open surface model (common in CATIA V5 IGES export). "
-            "Open surfaces cannot be converted to artificial solids without fabricating topology (HARD RULE 13)."
+            "Open surfaces cannot be converted to artificial solids without "
+            "fabricating topology (HARD RULE 13)."
         ),
         "capabilities_available": (
             "Available: surface visualization, surface group inspection, surface count. "
-            "Not available: volume calculation, solid feature recognition, CAM toolpath generation."
+            "Not available: volume calculation, solid feature recognition, "
+            "CAM toolpath generation."
         ),
-        "suggestion": "For full manufacturing analysis, export a STEP file (AP214/AP242) with closed B-Rep from your CAD application.",
+        "suggestion": (
+            "For full manufacturing analysis, export a STEP file (AP214/AP242) "
+            "with closed B-Rep from your CAD application."
+        ),
     },
     "IGES_ENTITY_LIMIT": {
-        "what_read": "IGES file partially parsed. {entity_count} entities read before parser limit was reached.",
+        "what_read": (
+            "IGES file partially parsed. "
+            "{entity_count} entities read before parser limit was reached."
+        ),
         "what_not_read": "Remaining entities beyond the parser limit were not processed.",
         "why": "This file is very large and exceeds the current IGES parser's entity limit.",
         "capabilities_available": "Partial results only. Manufacturing analysis not available.",
@@ -677,9 +907,14 @@ _UX_MESSAGES: dict[str, dict[str, str]] = {
     "IGES_MALFORMED": {
         "what_read": "IGES file header was identified.",
         "what_not_read": "File content could not be parsed. No geometry was read.",
-        "why": "The IGES global section is malformed or uses a format variant not supported by this parser.",
+        "why": (
+            "The IGES global section is malformed or uses a format variant "
+            "not supported by this parser."
+        ),
         "capabilities_available": "No capabilities available for this file.",
-        "suggestion": "Re-export the IGES file from your CAD application, or use STEP format instead.",
+        "suggestion": (
+            "Re-export the IGES file from your CAD application, or use STEP format instead."
+        ),
     },
 }
 
