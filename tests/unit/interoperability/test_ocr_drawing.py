@@ -668,3 +668,34 @@ def test_encoded_image_larger_than_declared_is_rejected_before_full_decode(monke
     else:
         raise AssertionError("size mismatch must be rejected as malformed")
     assert decodes == []
+
+
+def test_pytesseract_unavailable_returns_ocr_engine_unavailable(monkeypatch):
+    """When pytesseract is not installed, extract_ocr_from_pdf must return
+    OCR_ENGINE_UNAVAILABLE without raising an ImportError.
+
+    This simulates the Render deployment environment where pytesseract is not
+    installed (it is in the optional [ocr] extra, absent from pip install .).
+    """
+    import backend.interoperability.ocr_drawing as ocr_module
+
+    monkeypatch.setattr(ocr_module, "_PYTESSERACT_AVAILABLE", False)
+    image = SyntheticRasterDrawingBuilder(width=100, height=60).build()
+    payload = SyntheticRasterPdfBuilder().add_page(image).build()
+    result = ocr_module.extract_ocr_from_pdf(payload, "upload::no-pytesseract.pdf")
+    assert result.status is DrawingIngestionStatus.FAILED
+    assert "OCR_ENGINE_UNAVAILABLE" in result.diagnostics
+
+
+def test_backend_import_succeeds_without_pytesseract():
+    """The backend.api.app and ocr_drawing modules must import without error —
+    regardless of whether pytesseract is installed — because ocr_drawing no
+    longer imports pytesseract at module level.
+    """
+    # Both must be importable; an ImportError here is a test failure.
+    import backend.api.app  # noqa: F401
+    import backend.interoperability.ocr_drawing as ocr_mod
+
+    assert hasattr(ocr_mod, "_PYTESSERACT_AVAILABLE"), (
+        "_PYTESSERACT_AVAILABLE flag must be present on the module"
+    )

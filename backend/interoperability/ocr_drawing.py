@@ -14,8 +14,15 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-import pytesseract
 from PIL import Image
+
+# pytesseract and the Tesseract binary are optional (pyproject.toml [ocr] extra).
+# The application starts normally when they are absent; only OCR requests are affected.
+try:
+    import pytesseract as _pytesseract_mod  # noqa: F401 — availability probe only
+    _PYTESSERACT_AVAILABLE: bool = True
+except ImportError:
+    _PYTESSERACT_AVAILABLE = False
 
 from backend.interoperability.drawing import (
     DrawingBoundingBox,
@@ -133,6 +140,11 @@ def _run_spawned_ocr(
     *,
     worker_entry: Callable[..., None] | None = None,
 ) -> OcrResult:
+    if not _PYTESSERACT_AVAILABLE:
+        return OcrResult(
+            DrawingIngestionStatus.FAILED,
+            diagnostics=("OCR_ENGINE_UNAVAILABLE",),
+        )
     try:
         command = _resolve_tesseract_command()
     except _OcrEngineUnavailable:
@@ -203,6 +215,7 @@ def _ocr_worker_entry(
     tesseract_command: str,
 ) -> None:
     try:
+        import pytesseract  # noqa: PLC0415 — spawned subprocess, pytesseract guaranteed present
         pytesseract.pytesseract.tesseract_cmd = tesseract_command
         evidence = _extract_worker_evidence(inputs, limits)
         diagnostics = ("OCR_NO_CONFIDENT_EVIDENCE",) if not evidence else ()
@@ -220,6 +233,7 @@ def _ocr_worker_entry(
 def _extract_worker_evidence(
     inputs: tuple[_RasterOcrInput, ...], limits: OcrLimits
 ) -> tuple[DrawingOcrTextEvidence, ...]:
+    import pytesseract  # noqa: PLC0415 — spawned subprocess, pytesseract guaranteed present
     words: list[tuple[DrawingOcrTextEvidence, tuple[int, int, int, int]]] = []
     total_chars = 0
     for raster_input in inputs:
