@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -84,11 +85,16 @@ _FAMILY_LABELS: dict[str, str] = {
 # STEP tessellation (gmsh) — local only, no cloud, no paid API (HARD RULE 03)
 # ---------------------------------------------------------------------------
 
+# Serialize all gmsh calls: gmsh has global process state.  Concurrent callers
+# (e.g. two simultaneous /api/import requests) must not interleave gmsh calls.
+_GMSH_TESSELLATE_LOCK = threading.Lock()
+
+
 def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
     """Tessellate B-Rep geometry (STEP or IGES) with gmsh + OpenCASCADE.
 
     Returns a browser-safe preview_mesh dict, or None on any failure.
-    TEMP_FILE_UNIQUE=YES, TEMP_FILE_CLEANUP=YES, GMSH_FINALIZE_GUARANTEED=YES.
+    TEMP_FILE_UNIQUE=YES, TEMP_FILE_CLEANUP=YES.
     Node tags are NOT assumed contiguous/zero-based.
     Only triangle elements (element type 2) are promoted to indices.
 
@@ -98,6 +104,13 @@ def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
     face_groups: list of {entity_tag, tri_start, tri_count} mapping OCC 2-D
     entity tags (real B-Rep face IDs from the CAD kernel) to triangle ranges in
     the flat indices array.  PROVENANCE=OCC_ENTITY_TAG.
+
+    Thread-safety: acquires _GMSH_TESSELLATE_LOCK for the entire gmsh session.
+    Cleanup always finalizes then re-initializes gmsh so that a failed
+    gmsh.open() (which can leave the model in an unrecoverable state that
+    gmsh.clear() cannot fix) does not corrupt subsequent calls.
+    Re-initialization uses interruptible=False, which skips signal-handler
+    registration and therefore works safely from worker threads.
     """
     try:
         import gmsh  # noqa: PLC0415
@@ -105,99 +118,114 @@ def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
         return None
 
     tmp_path: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
-            f.write(data)
-            tmp_path = f.name
-
-        gmsh.initialize(["-v", "0"], interruptible=False)
+    with _GMSH_TESSELLATE_LOCK:
         try:
-            gmsh.option.setNumber("General.Verbosity", 0)
-            gmsh.open(tmp_path)
-            gmsh.model.mesh.generate(2)
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
+                f.write(data)
+                tmp_path = f.name
 
-            node_tags, coords, _ = gmsh.model.mesh.getNodes()
-            if len(node_tags) == 0:
-                return None
+            if not gmsh.isInitialized():
+                gmsh.initialize(["-v", "0"], interruptible=False)
+            try:
+                gmsh.clear()
+                gmsh.option.setNumber("General.Verbosity", 0)
+                gmsh.open(tmp_path)
+                gmsh.model.mesh.generate(2)
 
-            tag_to_idx: dict[int, int] = {int(t): i for i, t in enumerate(node_tags)}
+                node_tags, coords, _ = gmsh.model.mesh.getNodes()
+                if len(node_tags) == 0:
+                    return None
 
-            # Build indices per OCC 2-D entity so we can emit face_groups.
-            # Iterating per-entity preserves the entity→triangle mapping.
-            indices: list[int] = []
-            face_groups: list[dict[str, int]] = []
-            entities_2d = gmsh.model.getEntities(dim=2)
-            if entities_2d:
-                for _dim, entity_tag in entities_2d:
-                    tri_start = len(indices) // 3
-                    try:
-                        etypes, _etags, enodes_list = gmsh.model.mesh.getElements(
-                            dim=2, tag=entity_tag
-                        )
-                    except Exception:  # noqa: BLE001
-                        continue
-                    for _etype, enodes in zip(etypes, enodes_list):  # noqa: B905
-                        nodes_per = len(enodes) // max(len(enodes) // 3, 1)
+                tag_to_idx: dict[int, int] = {int(t): i for i, t in enumerate(node_tags)}
+
+                # Build indices per OCC 2-D entity so we can emit face_groups.
+                # Iterating per-entity preserves the entity→triangle mapping.
+                indices: list[int] = []
+                face_groups: list[dict[str, int]] = []
+                entities_2d = gmsh.model.getEntities(dim=2)
+                if entities_2d:
+                    for _dim, entity_tag in entities_2d:
+                        tri_start = len(indices) // 3
+                        try:
+                            etypes, _etags, enodes_list = gmsh.model.mesh.getElements(
+                                dim=2, tag=entity_tag
+                            )
+                        except Exception:  # noqa: BLE001
+                            continue
+                        for _etype, enodes in zip(etypes, enodes_list):  # noqa: B905
+                            nodes_per = len(enodes) // max(len(enodes) // 3, 1)
+                            if nodes_per == 3:
+                                count = len(enodes) // 3
+                                for i in range(count):
+                                    t = enodes[i * 3 : (i + 1) * 3]
+                                    indices.extend([
+                                        tag_to_idx[int(t[0])],
+                                        tag_to_idx[int(t[1])],
+                                        tag_to_idx[int(t[2])],
+                                    ])
+                        tri_end = len(indices) // 3
+                        if tri_end > tri_start:
+                            face_groups.append({
+                                "entity_tag": int(entity_tag),
+                                "tri_start": tri_start,
+                                "tri_count": tri_end - tri_start,
+                            })
+                else:
+                    # Fallback: global element fetch (no entity grouping)
+                    elem_types, elem_tags_list, elem_node_tags = gmsh.model.mesh.getElements(dim=2)
+                    for _etype, etags, enodes in zip(  # noqa: B905
+                        elem_types, elem_tags_list, elem_node_tags
+                    ):
+                        nodes_per = len(enodes) // max(len(etags), 1)
                         if nodes_per == 3:
-                            count = len(enodes) // 3
-                            for i in range(count):
+                            for i in range(len(etags)):
                                 t = enodes[i * 3 : (i + 1) * 3]
                                 indices.extend([
                                     tag_to_idx[int(t[0])],
                                     tag_to_idx[int(t[1])],
                                     tag_to_idx[int(t[2])],
                                 ])
-                    tri_end = len(indices) // 3
-                    if tri_end > tri_start:
-                        face_groups.append({
-                            "entity_tag": int(entity_tag),
-                            "tri_start": tri_start,
-                            "tri_count": tri_end - tri_start,
-                        })
-            else:
-                # Fallback: global element fetch (no entity grouping)
-                elem_types, elem_tags_list, elem_node_tags = gmsh.model.mesh.getElements(dim=2)
-                for _etype, etags, enodes in zip(  # noqa: B905
-                    elem_types, elem_tags_list, elem_node_tags
-                ):
-                    nodes_per = len(enodes) // max(len(etags), 1)
-                    if nodes_per == 3:
-                        for i in range(len(etags)):
-                            t = enodes[i * 3 : (i + 1) * 3]
-                            indices.extend([
-                                tag_to_idx[int(t[0])],
-                                tag_to_idx[int(t[1])],
-                                tag_to_idx[int(t[2])],
-                            ])
 
-            if not indices:
-                return None
+                if not indices:
+                    return None
 
-            xs = coords[0::3]
-            ys = coords[1::3]
-            zs = coords[2::3]
+                xs = coords[0::3]
+                ys = coords[1::3]
+                zs = coords[2::3]
 
-            return {
-                "positions": [float(c) for c in coords],
-                "indices": indices,
-                "bounding_box": {
-                    "min": [float(min(xs)), float(min(ys)), float(min(zs))],
-                    "max": [float(max(xs)), float(max(ys)), float(max(zs))],
-                },
-                "vertex_count": len(node_tags),
-                "triangle_count": len(indices) // 3,
-                "face_groups": face_groups,  # OCC entity tag → triangle range
-            }
+                return {
+                    "positions": [float(c) for c in coords],
+                    "indices": indices,
+                    "bounding_box": {
+                        "min": [float(min(xs)), float(min(ys)), float(min(zs))],
+                        "max": [float(max(xs)), float(max(ys)), float(max(zs))],
+                    },
+                    "vertex_count": len(node_tags),
+                    "triangle_count": len(indices) // 3,
+                    "face_groups": face_groups,  # OCC entity tag → triangle range
+                }
+            finally:
+                # Always finalize + re-initialize rather than just gmsh.clear().
+                # A failed gmsh.open() can leave model state that clear() alone
+                # cannot recover from, causing subsequent open() calls to return
+                # empty geometry.  Re-init with interruptible=False is safe from
+                # worker threads (no signal-handler registration).
+                try:
+                    gmsh.finalize()
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    gmsh.initialize(["-v", "0"], interruptible=False)
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception:  # noqa: BLE001
+            return None
         finally:
-            gmsh.finalize()
-    except Exception:  # noqa: BLE001
-        return None
-    finally:
-        if tmp_path:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
 
 
 def _tessellate_step(data: bytes) -> dict[str, Any] | None:

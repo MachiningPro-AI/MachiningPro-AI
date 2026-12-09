@@ -67,7 +67,7 @@ import type {
   NcOverlayModeUI,
 } from '../components/workspace/WorkspaceTypes'
 import type { PreviewMesh } from '../services/engineeringImport'
-import { detectAndImport } from '../services/engineeringImport'
+import { detectAndImport, ImportApiError } from '../services/engineeringImport'
 import { getStoredAuth } from '../services/apiClient'
 import {
   toolpathGroupsToSegments,
@@ -662,12 +662,24 @@ export default function CadCamWorkspacePage() {
         }
       } catch (err) {
         const cause = err instanceof Error ? err.message : 'Network or server error.'
+        // Distinguish geometry/server failures from auth failures so the user
+        // receives actionable guidance instead of a misleading auth message.
+        const isImportError = err instanceof ImportApiError
+        const isAuthError = isImportError && (err.status === 401 || err.status === 403)
+        const isServerError = isImportError && err.status === 500
+        const action = isAuthError
+          ? 'Session may have expired — sign in again to continue.'
+          : isServerError
+            ? format === 'IGES'
+              ? 'IGES geometry could not be processed. The file may contain unsupported topology or surface-only entities. Try re-exporting as STEP.'
+              : 'Geometry import failed on the server. Try re-exporting as STEP AP214 or AP242 from your CAD application.'
+            : 'Check your network connection. If the problem persists, re-export the file from your CAD application.'
         setImportDiagnostic({
           file: file.name,
           format,
           stage: 'UPLOAD_FAILED',
           cause,
-          action: 'Check that the backend service is running and you are authenticated.',
+          action,
         })
         setBackendError(t('ws_geometryError'))
         setFileLoadStatus('FAILED')
