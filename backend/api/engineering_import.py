@@ -106,11 +106,12 @@ def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
     the flat indices array.  PROVENANCE=OCC_ENTITY_TAG.
 
     Thread-safety: acquires _GMSH_TESSELLATE_LOCK for the entire gmsh session.
-    Cleanup always finalizes then re-initializes gmsh so that a failed
-    gmsh.open() (which can leave the model in an unrecoverable state that
-    gmsh.clear() cannot fix) does not corrupt subsequent calls.
-    Re-initialization uses interruptible=False, which skips signal-handler
-    registration and therefore works safely from worker threads.
+    Cleanup uses gmsh.clear(), NOT gmsh.finalize()/initialize().  On Linux,
+    gmsh.finalize() called from a uvicorn worker thread raises a BaseException
+    (e.g. SystemExit from gmsh's C++ atexit handlers), which propagates past
+    ``except Exception`` and crashes the worker process, causing Render to return
+    plain-text 500 for all subsequent requests.  gmsh.clear() resets model state
+    safely from any thread — the same pattern used by gmsh_step_parser (KL-69).
     """
     try:
         import gmsh  # noqa: PLC0415
@@ -205,20 +206,14 @@ def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
                     "face_groups": face_groups,  # OCC entity tag → triangle range
                 }
             finally:
-                # Always finalize + re-initialize rather than just gmsh.clear().
-                # A failed gmsh.open() can leave model state that clear() alone
-                # cannot recover from, causing subsequent open() calls to return
-                # empty geometry.  Re-init with interruptible=False is safe from
-                # worker threads (no signal-handler registration).
+                # gmsh.clear() resets model state safely from any thread.
+                # Do NOT call gmsh.finalize() here: on Linux it raises a
+                # BaseException from worker threads, crashing the uvicorn worker.
                 try:
-                    gmsh.finalize()
-                except Exception:  # noqa: BLE001
+                    gmsh.clear()
+                except BaseException:  # noqa: BLE001
                     pass
-                try:
-                    gmsh.initialize(["-v", "0"], interruptible=False)
-                except Exception:  # noqa: BLE001
-                    pass
-        except Exception:  # noqa: BLE001
+        except BaseException:  # noqa: BLE001
             return None
         finally:
             if tmp_path:
