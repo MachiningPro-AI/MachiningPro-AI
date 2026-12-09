@@ -42,6 +42,7 @@ class LibraryType(StrEnum):
     STANDARDS = "STANDARDS"
     WORKHOLDING = "WORKHOLDING"
     USER_LIBRARY = "USER_LIBRARY"
+    COMPANY_LIBRARY = "COMPANY_LIBRARY"
 
 
 class LibraryStatus(StrEnum):
@@ -405,25 +406,47 @@ def _build_registry() -> list[LibraryRecord]:
             limitations=[str(exc)],
         ))
 
+
     # ── COST DATA ─────────────────────────────────────────────────────────────
-    records.append(LibraryRecord(
-        library_type=LibraryType.COST_DATA,
-        display_name="Cost & RFQ Intelligence",
-        description=(
-            "Manufacturing cost engine: machine rate, tool cost, cycle time, "
-            "and RFQ intelligence. Deterministic and traceable."
-        ),
-        status=LibraryStatus.ENGINEERING_PREVIEW,
-        record_count=0,
-        source_module="backend.interoperability.cost_intelligence",
-        persistence=PersistenceType.COMPUTED,
-        api_prefix=None,
-        frontend_path=None,
-        provenance="COMPUTED_FROM_WORKFLOW",
-        provenance_status="DERIVED",
-        tags=["cost", "rfq", "cycle-time", "machine-rate"],
-        limitations=["No standalone cost catalog; derived from workflow context."],
-    ))
+    try:
+        from backend.cost_library.models import list_cost_records
+        cost_records = list_cost_records()
+        records.append(LibraryRecord(
+            library_type=LibraryType.COST_DATA,
+            display_name="Cost & RFQ Library",
+            description=(
+                "Cost reference model (machine rate, labor, overhead) + RFQ generation. "
+                "Canonical placeholders only — replace with company rates."
+            ),
+            status=LibraryStatus.ENGINEERING_PREVIEW,
+            record_count=len(cost_records),
+            source_module="backend.cost_library.models",
+            persistence=PersistenceType.IN_MEMORY,
+            api_prefix="/api/cost-data",
+            frontend_path=None,
+            provenance="CANONICAL_PLACEHOLDER",
+            provenance_status="CANONICAL_PLACEHOLDER",
+            tags=["cost", "rfq", "machine-rate", "labor"],
+            limitations=[
+                "Canonical records are read-only placeholders (rate=0.0).",
+                "Add COMPANY or USER cost records via /api/cost-data.",
+            ],
+        ))
+    except Exception as exc:  # noqa: BLE001
+        records.append(LibraryRecord(
+            library_type=LibraryType.COST_DATA,
+            display_name="Cost & RFQ Library",
+            description="Cost reference model and RFQ generation.",
+            status=LibraryStatus.NOT_AVAILABLE,
+            record_count=0,
+            source_module="backend.cost_library.models",
+            persistence=PersistenceType.IN_MEMORY,
+            api_prefix="/api/cost-data",
+            frontend_path=None,
+            provenance="NOT_LOADED",
+            provenance_status="ERROR",
+            limitations=[str(exc)],
+        ))
 
     # ── CONTROLLERS ───────────────────────────────────────────────────────────
     # Controller library now available via controller_library.catalog
@@ -446,20 +469,48 @@ def _build_registry() -> list[LibraryRecord]:
     ))
 
     # ── STANDARDS ─────────────────────────────────────────────────────────────
-    records.append(LibraryRecord(
-        library_type=LibraryType.STANDARDS,
-        display_name="Standards Reference Library",
-        description="ISO, DIN, ASME, and other manufacturing standards references.",
-        status=LibraryStatus.NOT_AVAILABLE,
-        record_count=0,
-        source_module="",
-        persistence=PersistenceType.NOT_AVAILABLE,
-        api_prefix=None,
-        frontend_path=None,
-        provenance="NOT_AVAILABLE",
-        provenance_status="NOT_AVAILABLE",
-        limitations=["No standards library implemented; planned for future release."],
-    ))
+    try:
+        from backend.standards_library.catalog import get_standards_catalog
+        stds = get_standards_catalog()
+        std_domains: dict[str, int] = {}
+        for s in stds:
+            std_domains[s.domain] = std_domains.get(s.domain, 0) + 1
+        records.append(LibraryRecord(
+            library_type=LibraryType.STANDARDS,
+            display_name="Standards Reference Library",
+            description=(
+                "ISO, DIN, ASME, CEN manufacturing standards metadata. "
+                "No standard body text is reproduced."
+            ),
+            status=LibraryStatus.ENGINEERING_PREVIEW,
+            record_count=len(stds),
+            source_module="backend.standards_library.catalog",
+            persistence=PersistenceType.IN_MEMORY,
+            api_prefix="/api/standards",
+            frontend_path=None,
+            provenance="STANDARD_METADATA_ONLY",
+            provenance_status="REFERENCED_IN_PROJECT",
+            tags=["standards", "iso", "din", "asme", "gdt"],
+            metadata={"domains": sorted(std_domains.keys())},
+            limitations=[
+                "Metadata only — no standard body text is stored or reproduced.",
+            ],
+        ))
+    except Exception as exc:  # noqa: BLE001
+        records.append(LibraryRecord(
+            library_type=LibraryType.STANDARDS,
+            display_name="Standards Reference Library",
+            description="Manufacturing standards metadata.",
+            status=LibraryStatus.NOT_AVAILABLE,
+            record_count=0,
+            source_module="backend.standards_library.catalog",
+            persistence=PersistenceType.IN_MEMORY,
+            api_prefix="/api/standards",
+            frontend_path=None,
+            provenance="NOT_LOADED",
+            provenance_status="ERROR",
+            limitations=[str(exc)],
+        ))
 
     # ── WORKHOLDING ───────────────────────────────────────────────────────────
     records.append(LibraryRecord(
@@ -478,21 +529,74 @@ def _build_registry() -> list[LibraryRecord]:
             " fixture primitives available via FIXTURES."],
     ))
 
-    # ── USER LIBRARY ──────────────────────────────────────────────────────────
-    records.append(LibraryRecord(
-        library_type=LibraryType.USER_LIBRARY,
-        display_name="User Library",
-        description="Custom user-defined tools, materials, and machine configurations.",
-        status=LibraryStatus.NOT_AVAILABLE,
-        record_count=0,
-        source_module="",
-        persistence=PersistenceType.NOT_AVAILABLE,
-        api_prefix=None,
-        frontend_path=None,
-        provenance="NOT_AVAILABLE",
-        provenance_status="NOT_AVAILABLE",
-        limitations=["User library not yet implemented; planned for future release."],
-    ))
+    # ── USER / COMPANY LIBRARY ───────────────────────────────────────────────
+    try:
+        from backend.user_library.store import SUPPORTED_CATEGORIES
+        from backend.user_library.store import list_records as _list_ul
+        user_recs = _list_ul(owner="USER")
+        company_recs = _list_ul(owner="COMPANY")
+        records.append(LibraryRecord(
+            library_type=LibraryType.USER_LIBRARY,
+            display_name="User Library",
+            description=(
+                "User-defined custom records (tools, machines, fixtures, cutting data). "
+                "Canonical records remain read-only."
+            ),
+            status=LibraryStatus.ENGINEERING_PREVIEW,
+            record_count=len(user_recs),
+            source_module="backend.user_library.store",
+            persistence=PersistenceType.IN_MEMORY,
+            api_prefix="/api/user-library",
+            frontend_path=None,
+            provenance="USER_PROVIDED",
+            provenance_status="USER_PROVIDED",
+            tags=["user-library", "custom"],
+            metadata={"supported_categories": sorted(SUPPORTED_CATEGORIES)},
+            limitations=[
+                "In-memory only — not persisted across restarts.",
+                "Canonical records are write-protected.",
+            ],
+        ))
+        records.append(LibraryRecord(
+            library_type=LibraryType.COMPANY_LIBRARY,
+            display_name="Company Library",
+            description=(
+                "Company-specific records (machines, tools, holders, cost data). "
+                "Stored separately from canonical and user records."
+            ),
+            status=LibraryStatus.ENGINEERING_PREVIEW,
+            record_count=len(company_recs),
+            source_module="backend.user_library.store",
+            persistence=PersistenceType.IN_MEMORY,
+            api_prefix="/api/user-library",
+            frontend_path=None,
+            provenance="COMPANY_PROVIDED",
+            provenance_status="COMPANY_PROVIDED",
+            tags=["company-library", "custom"],
+            limitations=[
+                "In-memory only — not persisted across restarts.",
+                "Canonical records are write-protected.",
+            ],
+        ))
+    except Exception as exc:  # noqa: BLE001
+        for lib_type, label in [
+            (LibraryType.USER_LIBRARY, "User Library"),
+            (LibraryType.COMPANY_LIBRARY, "Company Library"),
+        ]:
+            records.append(LibraryRecord(
+                library_type=lib_type,
+                display_name=label,
+                description="Custom user/company records.",
+                status=LibraryStatus.NOT_AVAILABLE,
+                record_count=0,
+                source_module="backend.user_library.store",
+                persistence=PersistenceType.IN_MEMORY,
+                api_prefix="/api/user-library",
+                frontend_path=None,
+                provenance="NOT_LOADED",
+                provenance_status="ERROR",
+                limitations=[str(exc)],
+            ))
 
     return records
 

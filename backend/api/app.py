@@ -30,11 +30,15 @@ from ..observability.logging_config import configure_logging
 from ..observability.security import SecurityHeadersMiddleware
 from .adaptive import router as adaptive_router
 from .auth import LoginRequest, authenticate, get_configured_credentials, verify_token
+from .autonomous import router as autonomous_router
 from .cad_features import router as cad_features_router
 from .cad_upload import router as cad_upload_router
 from .calibration import router as calibration_router
 from .cam_planning import router as cam_planning_router
 from .compatibility import router as compatibility_router
+from .controller_library import controllers_router, postprocessors_router
+from .cost_library import cost_router, rfq_router
+from .cutting_data_library import router as cutting_data_library_router
 from .cutting_parameters import router as cutting_parameters_router
 from .cutting_tools import router as cutting_tools_router
 from .digital_twin import router as digital_twin_router
@@ -44,9 +48,12 @@ from .drawing_parser import router as drawing_parser_router
 from .drawing_to_process import router as drawing_to_process_router
 from .engineering_import import router as engineering_import_router
 from .export import router as export_router
+from .file_support import router as file_support_router
+from .fixture_library import router as fixture_library_router
 from .full_analysis import router as full_analysis_router
 from .gdt import router as gdt_router
 from .job_planning import router as job_planning_router
+from .libraries import router as libraries_router
 from .machines import router as machines_router
 from .manufacturing_plan import router as manufacturing_plan_router
 from .materials import router as materials_router
@@ -56,20 +63,16 @@ from .nc_generation import router as nc_generation_router
 from .nc_path import router as nc_path_router
 from .process_planning import router as process_planning_router
 from .process_routes import router as process_routes_router
-from .autonomous import router as autonomous_router
 from .production_readiness import router as production_readiness_router
-from .file_support import router as file_support_router
-from .libraries import router as libraries_router
-from .fixture_library import router as fixture_library_router
-from .controller_library import controllers_router, postprocessors_router
-from .cutting_data_library import router as cutting_data_library_router
 from .reports import router as reports_router
 from .scheduling import router as scheduling_router
 from .selection import router as selection_router
 from .setup_stock import router as setup_stock_router
+from .standards_library import router as standards_library_router
 from .tool_holders import router as tool_holders_router
 from .tool_life import router as tool_life_router
 from .toolpath import router as toolpath_router
+from .user_library import trace_router, user_library_router
 from .verification import router as verification_router
 from .workflow import router as workflow_router
 from .workspace_cam import router as workspace_cam_router
@@ -184,6 +187,11 @@ app.include_router(fixture_library_router)
 app.include_router(controllers_router)
 app.include_router(postprocessors_router)
 app.include_router(cutting_data_library_router)
+app.include_router(standards_library_router)
+app.include_router(cost_router)
+app.include_router(rfq_router)
+app.include_router(user_library_router)
+app.include_router(trace_router)
 
 
 # ---------------------------------------------------------------------------
