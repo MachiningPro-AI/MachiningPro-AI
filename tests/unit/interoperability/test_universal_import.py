@@ -568,7 +568,9 @@ class TestOptionalStubs:
 
     def test_optional_registry(self, stub_cls, fmt_id, filename):
         registry = build_optional_adapter_registry()
-        assert len(registry) == 8
+        # 10 stubs: DWG + Parasolid + ACIS + JT + SolidWorks + CATIA_V5 + NX + Creo
+        #           + CATIA_V4 + SketchUp  (added in Phase V/U)
+        assert len(registry) == 10
 
 
 # ---------------------------------------------------------------------------
