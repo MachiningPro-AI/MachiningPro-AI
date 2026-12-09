@@ -85,11 +85,11 @@ class TestFullAnalysisImportable:
 
 class TestVersionParityCheck:
     def test_versions_match(self):
-        """Both pyproject.toml and package.json are now 1.0.0-beta.10."""
+        """Both pyproject.toml and package.json are now 1.0.0-beta.11."""
         result = _check_version_parity()
         assert result.check_id == "DC-06"
         assert result.status == DeployCheckStatus.PASS
-        assert "1.0.0-beta.10" in result.detail
+        assert "1.0.0-beta.11" in result.detail
 
 
 class TestRunDeploymentChecks:

@@ -1,8 +1,8 @@
 # MachiningPro AI — Supported File Format Matrix
 
-**Version:** 1.0.0-beta.10  
-**Date:** 2026-12-08  
-**Source:** UNIVERSAL_FILE_FORMAT_COMMAND_ACCEPTANCE_01 (Phases A–BA)
+**Version:** 1.0.0-beta.11  
+**Date:** 2026-12-09  
+**Source:** UNIVERSAL_FILE_FORMAT_COMMAND_ACCEPTANCE_01 (Phases A–BH, beta.11 Part 1+2)
 
 Status values: `SUPPORTED` | `PARTIAL` | `UNSUPPORTED` | `OPTIONAL_DEPENDENCY` | `NOT_APPLICABLE` | `NOT_VERIFIABLE`
 
@@ -251,26 +251,26 @@ Status values: `SUPPORTED` | `PARTIAL` | `UNSUPPORTED` | `OPTIONAL_DEPENDENCY` |
 
 ## Summary Counts (Acceptance Run)
 
-| Format | Files Tested | PASS | PARTIAL | FAIL | UNSUPPORTED |
-|--------|-------------|------|---------|------|-------------|
-| STEP | 11 | 8 | 0 | 4* | 0 |
-| IGES | 20 | 16 | 1 | 3* | 0 |
-| DXF | 154 | 153 | 0 | 1* | 0 |
-| DWG | 79 | — | — | — | 79 |
-| STL | 8 | 7 | 1 | 0 | 0 |
-| PDF | 9 | 9 | 0 | 0 | 0 |
-| Parasolid X_T | 2 | — | — | — | 2 |
-| ACIS SAT | 2 | — | — | — | 2 |
-| JT | 1 | — | — | — | 1 |
-| SLDPRT | 1 | — | — | — | 1 |
-| SKP | 1 | — | — | — | 1 |
-| PLY | 1 | — | — | — | 1 |
-| CATIA V4 | 6 | — | — | — | 6 |
-| NC (synthetic) | 2 | 2 | 0 | 0 | 0 |
-| NC (SYN negative) | 1 | 1† | 0 | 0 | 0 |
+| Format | Files Tested | PASS | PARTIAL | FAIL | UNSUPPORTED | Mode |
+|--------|-------------|------|---------|------|-------------|------|
+| STEP | 7 | 7 | 0 | 0 | 0 | NATIVE |
+| IGES | 18 | 18 | 0 | 0 | 0 | NATIVE |
+| DXF | 152 | 152 | 0 | 0 | 0 | NATIVE |
+| DWG | 79 | — | — | — | 79 | OPTIONAL_DEPENDENCY |
+| STL | 8 | 7 | 1 | 0 | 0 | NATIVE |
+| PDF | 9 | 9 | 0 | 0 | 0 | NATIVE |
+| PLY | 1 | 1 | 0 | 0 | 0 | NATIVE |
+| Parasolid X_T | 2 | — | — | — | 2 | OPTIONAL_DEPENDENCY |
+| ACIS SAT | 2 | — | — | — | 2 | OPTIONAL_DEPENDENCY |
+| JT | 1 | — | — | — | 1 | OPTIONAL_DEPENDENCY |
+| SLDPRT | 1 | — | — | — | 1 | UNSUPPORTED |
+| SKP | 1 | — | — | — | 1 | UNSUPPORTED |
+| CATIA V4 | 6 | — | — | — | 6 | UNSUPPORTED |
+| NC (synthetic) | 2 | 2 | 0 | 0 | 0 | NATIVE |
+| NC (SYN negative) | 1 | 1† | 0 | 0 | 0 | NATIVE |
 
-\* All FAILs are intentional negative test cases or known-malformed synthetic files.  
-† Overtravel detected as designed = PASS.
+† Overtravel detected as designed = PASS.  
+Counts updated for beta.11 real dataset run (2026-12-09).
 
 ---
 

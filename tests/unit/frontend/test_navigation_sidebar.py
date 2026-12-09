@@ -1,7 +1,8 @@
 """Test that all demo-critical pages have sidebar navigation entries."""
 from pathlib import Path
 
-NAV_FILE = Path("frontend/app/src/lib/navigation.ts")
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+NAV_FILE = _PROJECT_ROOT / "frontend/app/src/lib/navigation.ts"
 REQUIRED_PATHS = [
     "process-capability",
     "manufacturing-plan",

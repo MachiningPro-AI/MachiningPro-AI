@@ -1,5 +1,5 @@
 # MachiningPro AI — Capability Matrix
-Version: 1.0.0-beta.10 | Date: 2026-12-08 (Part 5 E2E Acceptance)
+Version: 1.0.0-beta.11 | Date: 2026-12-09 (Part 1+2 Universal CAD Interoperability)
 
 | Capability | Status | Notes |
 |------------|--------|-------|
@@ -104,3 +104,4 @@ Version: 1.0.0-beta.10 | Date: 2026-12-08 (Part 5 E2E Acceptance)
 | Override / Recompute Workflow (beta.10/P4) | ENGINEERING_PREVIEW | OverrideTab 16-tab; transitive stale closure; audit log; /recompute endpoint; safety invariants re-enforced; KL-53 RESOLVED |
 | File Format Support API (AW/AX) | BETA_READY | /api/file-support/capabilities + /format/{ext}; UX messages for 14 formats; no raw exception exposed |
 | Universal File Acceptance (Phase AI-BG) | BETA_READY | 300 real + 5 synthetic tested; 40/40 commands; STEP/IGES/DXF/PDF/STL/NC supported; DWG/Parasolid/ACIS/JT/CATIA/SOLIDWORKS/SKP/PLY explicit UNSUPPORTED |
+| Universal CAD Interoperability (beta.11 Part 1+2) | BETA_READY | Fidelity gate; mfg gate; viewer routing; 11 adapters (4 native+4 opt-dep+3 unsupported); KL-57 RESOLVED; KL-58 KNOWN_FORMAT_LIMITATION; KL-59 OPTIONAL_DEPENDENCY; KL-60..66 documented |

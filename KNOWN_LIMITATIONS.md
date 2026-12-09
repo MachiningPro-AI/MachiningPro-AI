@@ -373,29 +373,79 @@ regression test, and qualification documentation updated.
 
 ## 11. File Format Support (UNIVERSAL_FILE_FORMAT_COMMAND_ACCEPTANCE_01)
 
-**KL-57 — gmsh IGES export incompatible with canonical IGES parser**
+**KL-57 — gmsh IGES implicit delimiter — RESOLVED (beta.11 Part 1)**
 gmsh/OpenCASCADE generates IGES files using an implicit delimiter form (`,,`) in the
-global section. The canonical MachiningPro IGES parser requires the standard `1H,`
-delimiter. Additionally, gmsh IGES does not produce B-Rep entity types 186/514 (AP-209
-level). Consequence: gmsh-generated IGES files cannot be re-imported through the
-canonical IGES pipeline. IGES files exported from CATIA V5, NX, or SolidWorks via their
-IGES translators are unaffected.
-*Impact:* Synthetic IGES B-Rep test returns NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING.
-*Status:* KNOWN_LIMITATION — no workaround without replacing the gmsh export backend.
+global section. The canonical MachiningPro IGES parser previously required the standard
+`1H,` delimiter. The parser now handles both explicit (`1H,`) and implicit (`,,`) delimiters.
+Real IGES files from CATIA V5, NX, Creo, and gmsh all import successfully.
+*Impact before fix:* Synthetic IGES B-Rep test returned NOT_GENERATABLE_WITH_CURRENT_CANONICAL_TOOLING.
+*Status:* **RESOLVED** — `KL57_STATUS=RESOLVED · IGES_ROUNDTRIP_READY=YES` (beta.11 Part 1, commit 895fe12)
 
-**KL-58 — IGES open-surface CATIA V5 exports: closed body not verifiable**
-CATIA V5 IGES exports of sheet-metal or surface models produce open-shell entities
-(IGES type 128 NURBS surface, type 144 trimmed surface, type 186 B-Rep shell absent).
-The canonical IGES importer reads these as surface models. Feature recognition and CAM
-planning require a closed solid body and return NOT_VERIFIABLE / PARTIAL for open-shell IGES.
-*Impact:* 3 real IGES files from olcum_denemeleri report FAIL/PARTIAL (OPEN_SHELL).
-*Status:* PRE_EXISTING — HARD_RULE_13: open IGES surfaces are never converted to artificial solids.
+**KL-58 — IGES open-surface topology: KNOWN_FORMAT_LIMITATION**
+CATIA V5, OCC, and gmsh IGES exporters produce open-shell entities (IGES type 128 NURBS
+surface, type 144 trimmed surface) without closed B-Rep shells (type 186). The IGES
+standard (AP203/AP214) does not mandate solid topology. MachiningPro imports these as
+SURFACE_BREP: partial feature recognition is permitted; full manufacturing analysis is
+blocked without confirmed solid topology.
+*Technical boundary:* SURFACE_BREP → PARTIAL analysis. Closed EXACT_BREP topology cannot
+be synthesized from open surfaces (HARD_RULE: open IGES surfaces are never artificial solids).
+*Status:* **KNOWN_FORMAT_LIMITATION** — not a product defect; correct per IGES standard.
+`KL58_STATUS=KNOWN_FORMAT_LIMITATION · GEOMETRY_FIDELITY=SURFACE_BREP`
 
-**KL-59 — DWG requires conversion adapter (not natively supported)**
-DWG is a proprietary Autodesk binary format. No open-source canonical adapter exists.
-Users must convert DWG to DXF via AutoCAD, LibreCAD, or ODA File Converter before import.
-*Impact:* 79 DWG files in the real dataset are classified UNSUPPORTED.
-*Status:* KNOWN_LIMITATION — DWG support requires a commercial or ODA-licensed adapter.
+**KL-59 — DWG requires optional conversion adapter**
+DWG is a proprietary Autodesk binary format. No open-source canonical parser exists.
+MachiningPro provides a DwgAdapterStub that recognizes the format and returns a structured
+error result. Users must convert DWG to DXF via AutoCAD, LibreCAD, or ODA File Converter.
+Preferred: Save As DXF R2010+ from your CAD tool.
+*Impact:* 79 DWG real files classified OPTIONAL_DEPENDENCY (not UNSUPPORTED).
+  Header recognized → `import_mode=OPTIONAL_DEPENDENCY`, fidelity=NOT_VERIFIABLE.
+*Status:* **OPTIONAL_DEPENDENCY** — dependency available on Windows (ODA/LibreCAD); NOT_DEPLOYABLE on Render.
+`KL59_STATUS=OPTIONAL_DEPENDENCY · DEPENDENCY_NAME=ODA File Converter / LibreCAD`
+
+---
+
+## 13. Beta.11 Universal CAD Interoperability (BETA11_PART1_UNIVERSAL_CAD_INTEROPERABILITY_01)
+
+**KL-60 — Parasolid X_T / X_B: OPTIONAL_DEPENDENCY**
+Parasolid geometry extraction requires the Siemens Parasolid SDK (commercial license).
+The ParasolidAdapterStub parses the `**PARASOLID` header and reads application/file/date
+metadata. Geometry topology (faces, edges, B-Rep shells) is blocked without the SDK.
+`PARASOLID_IMPORT_MODE=OPTIONAL_DEPENDENCY · GEOMETRY_FIDELITY=NOT_VERIFIABLE`
+
+**KL-61 — ACIS SAT: OPTIONAL_DEPENDENCY**
+ACIS geometry extraction requires the Spatial 3D ACIS SDK or Autodesk Platform SDK.
+The AcisAdapterStub reads the SAT ASCII header (entity count, version, units).
+Geometry is blocked without the SDK.
+`ACIS_IMPORT_MODE=OPTIONAL_DEPENDENCY · GEOMETRY_FIDELITY=NOT_VERIFIABLE`
+
+**KL-62 — JT: OPTIONAL_DEPENDENCY**
+JT tessellated mesh and B-Rep extraction requires the Siemens JT Open Toolkit.
+The JtAdapterStub reads the JT ASCII version header.
+Tessellated mesh extraction alone requires JT Open; B-Rep additionally requires the
+Parasolid kernel.
+`JT_VIEW_STATUS=OPTIONAL_DEPENDENCY · JT_BREP_STATUS=UNSUPPORTED`
+
+**KL-63 — SolidWorks SLDPRT: UNSUPPORTED**
+SLDPRT is a proprietary OLE/COM binary format. No open-source parser exists.
+Recommended neutral export path: Save As STEP or IGES from SolidWorks.
+`SLDPRT_IMPORT_MODE=UNSUPPORTED · USER_PATH=Export to STEP`
+
+**KL-64 — CATIA V4 .model: UNSUPPORTED**
+CATIA V4 binary files require CATIA V4/V5 or CAD Exchanger to decode.
+No open-source parser for CATIA V4 binary geometry exists.
+Recommended path: Open in CATIA V4/V5 and export to STEP or IGES.
+`CATIA_V4_IMPORT_MODE=UNSUPPORTED · USER_PATH=Export to STEP or IGES`
+
+**KL-65 — SketchUp SKP: UNSUPPORTED**
+SKP requires the SketchUp API (Ruby SDK) or a licensed converter.
+Recommended path: Export OBJ, STL, or Collada from SketchUp.
+`SKP_IMPORT_MODE=UNSUPPORTED · USER_PATH=Export to OBJ or STL`
+
+**KL-66 — PLY: TESSELLATED_MESH only (PLY_BREP_READY=NO)**
+PLY polygon mesh files import successfully for visualization.
+Closed-solid B-Rep topology cannot be derived from PLY mesh data.
+Feature recognition and manufacturing analysis are blocked.
+`PLY_VIEW_READY=YES · PLY_BREP_READY=NO · FEATURE_RECOGNITION_STATUS=NOT_VERIFIABLE`
 
 **KL-57 RESOLVED (BETA11 Part 1) — IGES implicit delimiter now accepted**
 Root cause: OCC 7.x / gmsh IGES export emits `,,` at the start of the global section

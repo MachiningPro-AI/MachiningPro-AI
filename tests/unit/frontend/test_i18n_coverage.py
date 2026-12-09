@@ -1,8 +1,9 @@
 """Test that pipeline i18n keys exist in both en.ts and tr.ts."""
 from pathlib import Path
 
-EN_FILE = Path("frontend/app/src/i18n/en.ts")
-TR_FILE = Path("frontend/app/src/i18n/tr.ts")
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+EN_FILE = _PROJECT_ROOT / "frontend/app/src/i18n/en.ts"
+TR_FILE = _PROJECT_ROOT / "frontend/app/src/i18n/tr.ts"
 
 REQUIRED_SUBSTRINGS = [
     "loadDemoPart",
@@ -30,8 +31,11 @@ class TestI18nCoverage:
         en_content = EN_FILE.read_text(encoding="utf-8")
         tr_content = TR_FILE.read_text(encoding="utf-8")
         # Rough parity check — both should have similar number of lines
-        en_lines = [ln for ln in en_content.split("\n") if ":" in ln and not ln.strip().startswith("//")]
-        tr_lines = [ln for ln in tr_content.split("\n") if ":" in ln and not ln.strip().startswith("//")]
+        def _key_lines(text: str) -> list:
+            return [ln for ln in text.split("\n")
+                    if ":" in ln and not ln.strip().startswith("//")]
+        en_lines = _key_lines(en_content)
+        tr_lines = _key_lines(tr_content)
         # Allow 20% divergence
         diff = abs(len(en_lines) - len(tr_lines))
         assert diff < max(10, len(en_lines) * 0.2), \

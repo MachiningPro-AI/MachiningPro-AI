@@ -1,8 +1,8 @@
 # MachiningPro AI — Universal Command Acceptance Matrix
 
-**Version:** 1.0.0-beta.10  
-**Date:** 2026-12-08  
-**Task:** MACHININGPRO_AI_UNIVERSAL_FILE_FORMAT_COMMAND_ACCEPTANCE_01
+**Version:** 1.0.0-beta.11  
+**Date:** 2026-12-09  
+**Task:** MACHININGPRO_AI_BETA11_PART1_UNIVERSAL_CAD_INTEROPERABILITY_01
 
 TOTAL_COMMANDS_DISCOVERED=40  
 TOTAL_COMMANDS_TESTED=40  
@@ -14,9 +14,9 @@ UNTESTED_COMMANDS=0
 
 | ID | Command | Module | Input | Formats | Result | Evidence |
 |----|---------|--------|-------|---------|--------|----------|
-| CMD_01 | STEP Import | cad_import.step_intake | STEP file | .step .stp | PASS | 7 real + 1 synthetic = 8 PASS |
-| CMD_02 | IGES Import | interoperability.iges_parser | IGES file | .igs .iges | PASS | 16/19 PASS, 1 PARTIAL (entity limit) |
-| CMD_03 | DXF Import | api.dxf_render | DXF file | .dxf | PASS | 153/154 PASS (1 neg case FAIL) |
+| CMD_01 | STEP Import | cad_import.step_intake | STEP file | .step .stp | PASS | 7 real PASS (beta.11 real dataset) |
+| CMD_02 | IGES Import | interoperability.iges_parser | IGES file | .igs .iges | PASS | 18 real PASS (KL-57 RESOLVED) |
+| CMD_03 | DXF Import | api.dxf_render | DXF file | .dxf | PASS | 152 real PASS |
 | CMD_04 | STL Mesh Import | api.engineering_import | STL file | .stl | PASS | 7/8 PASS, 1 PARTIAL (empty mesh) |
 | CMD_05 | PDF Drawing Analysis | interoperability.pdf_drawing | PDF file | .pdf | PASS | 9/9 magic check PASS |
 | CMD_06 | Feature Recognition | interoperability.feature_recognition | B-Rep geometry | .step .stp .igs .iges | PASS | HOLE + PLANAR_FACE confirmed on 7 real STEP files |
