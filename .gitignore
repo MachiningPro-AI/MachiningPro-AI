@@ -89,3 +89,4 @@ data/acceptance_results/acceptance_*.json
 # --- User datasets (never committed) ---
 data/raw/
 data/extracted/
+data/acceptance_results/archive_test/

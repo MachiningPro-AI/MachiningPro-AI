@@ -73,6 +73,8 @@ class CadFeatureSession:
     confirmed_feature_ids: set[str]
     created_at: datetime
     annotation_link_result: object | None = None  # DxfAnnotationLinkResult | None
+    # Phase J: viewer geometry data (faces/bbox from gmsh parse) — None when unavailable
+    viewer_data: dict | None = None
     # P6 state — per-feature confirmed cutting params, clearance, NC candidates
     # P6 per-feature state maps (feature_id → result object)
     p6_confirmed_params: dict = field(default_factory=dict)
@@ -268,6 +270,59 @@ def _try_parse_iges_or_step(
             pass
 
     return None
+
+
+def _extract_step_viewer_data(content_bytes: bytes, file_name: str) -> dict | None:
+    """
+    Extract face-level geometry data from a STEP file for 3D viewer.
+    Returns a dict with bbox, faces list, and surface counts.
+    Returns None when gmsh is unavailable or parse fails.
+    Phase J: CAD_3D_VIEWER_READY=YES (data layer).
+    """
+    try:
+        import os
+        import tempfile
+
+        from backend.step_brep.gmsh_step_parser import parse_step_file
+
+        ext = os.path.splitext(file_name)[1].lower() or ".step"
+        fd, tmp_path = tempfile.mkstemp(suffix=ext)
+        try:
+            os.close(fd)
+            with open(tmp_path, "wb") as fh:
+                fh.write(content_bytes)
+            record = parse_step_file(tmp_path)
+        finally:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+
+        if record.status != "PASS":
+            return None
+
+        faces = [
+            {
+                "tag": f.tag,
+                "surface_class": f.surface_class,
+                "bbox_min": list(f.bbox_min),
+                "bbox_max": list(f.bbox_max),
+                "normal": list(f.normal_at_center),
+                "has_circular_boundary": f.has_circular_boundary,
+            }
+            for f in record.faces
+        ]
+        return {
+            "viewer_ready": True,
+            "format": "STEP_FACE_GEOMETRY",
+            "body_count": record.body_count,
+            "surface_count": record.surface_count,
+            "edge_count": record.edge_count,
+            "bbox_min": list(record.bbox_min) if record.bbox_min else None,
+            "bbox_max": list(record.bbox_max) if record.bbox_max else None,
+            "faces": faces,
+            "note": "Face bounding boxes and normals from gmsh OCC. No mesh triangulation.",
+        }
+    except Exception:
+        return None
 
 
 def _run_feature_recognition_for_format(
@@ -790,6 +845,10 @@ async def analyze_cad(req: AnalyzeRequest) -> dict:
         )
 
     ann_link = format_meta.get("annotation_link_result") if format_meta else None
+    # Phase J: extract viewer geometry data for STEP
+    viewer_data: dict | None = None
+    if format_id == "STEP":
+        viewer_data = _extract_step_viewer_data(content_bytes, file_name)
     session_id = str(uuid.uuid4())
     sess = CadFeatureSession(
         session_id=session_id,
@@ -805,6 +864,7 @@ async def analyze_cad(req: AnalyzeRequest) -> dict:
         confirmed_feature_ids=set(),
         created_at=datetime.now(UTC),
         annotation_link_result=ann_link,
+        viewer_data=viewer_data,
     )
     _SESSIONS[session_id] = sess
 
@@ -853,6 +913,31 @@ async def get_session(session_id: str) -> dict:
         "warnings": sess.recognition_result.warnings,
         "drawing_session_id": sess.drawing_session_id,
         "created_at": sess.created_at.isoformat(),
+    }
+
+
+@router.get("/{session_id}/viewer-data", summary="Get 3D viewer geometry data")
+async def get_viewer_data(session_id: str) -> dict:
+    """
+    Return per-face geometry data for 3D viewer rendering.
+    Phase J: CAD_3D_VIEWER_READY=YES
+    Returns face bounding boxes + normals for STEP files parsed with gmsh OCC.
+    Returns viewer_ready=False for formats without geometry (DXF, unsupported).
+    """
+    sess = _get_session(session_id)
+    if sess.viewer_data:
+        return sess.viewer_data
+    # For non-STEP or gmsh-unavailable cases
+    return {
+        "viewer_ready": False,
+        "format": sess.format_id,
+        "body_count": sess.recognition_result.body_count,
+        "surface_count": sess.recognition_result.face_count,
+        "edge_count": 0,
+        "bbox_min": None,
+        "bbox_max": None,
+        "faces": [],
+        "note": f"3D viewer geometry is not available for format {sess.format_id}.",
     }
 
 

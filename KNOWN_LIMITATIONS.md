@@ -456,3 +456,20 @@ Root cause: OCC 7.x / gmsh IGES export emits `,,` at the start of the global sec
 Geometry fidelity is SURFACE_BREP (entity types 108/142/144 — surfaces only; no
 B-Rep types 186/514 produced by gmsh).
 *Status:* RESOLVED — KL-57 closed.
+
+---
+
+## Beta 11 Part 3 (2026-12-09)
+
+**KL-67 — 3D viewer uses face bounding boxes, not full mesh tessellation**
+The CadViewer3D component renders each STEP face as a BoxGeometry scaled to its
+bounding box. This gives a schematic wireframe layout that correctly reflects
+body/face/surface class information but is not photorealistic mesh rendering.
+Full tessellated mesh rendering would require a mesh export pass not currently
+implemented. This is intentional for the engineering-preview stage.
+*Status:* KNOWN_LIMITATION.
+
+**KL-68 — Three.js bundle size**
+Importing Three.js increases the frontend bundle by ~460 kB gzipped. Code splitting
+(dynamic import of CadViewer3D) is not yet applied.
+*Status:* KNOWN_LIMITATION. Non-blocking for beta.

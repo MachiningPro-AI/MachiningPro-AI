@@ -11,13 +11,16 @@ import {
   confirmFeature,
   rejectFeature,
   confirmFeatureWithDimension,
+  getViewerData,
   type ManufacturingFeatureOut,
   type PatternOut,
   type FusionStatusResponse,
   type FeaturesResponse,
+  type ViewerData,
 } from '../services/cadFeatures'
 import { usePipeline } from '../context/PipelineContext'
 import { bytesToBase64 } from '../lib/encoding'
+import CadViewer3D from '../components/CadViewer3D'
 
 // ---------------------------------------------------------------------------
 // Small UI helpers
@@ -381,23 +384,6 @@ function FeatureTreePanel({ features, patterns, sessionId, onConfirm, onReject, 
 }
 
 // ---------------------------------------------------------------------------
-// 3D viewer stub
-// ---------------------------------------------------------------------------
-
-function ViewerStub({ faceCount, bodyCount, t }: { faceCount: number; bodyCount: number; t: (k: keyof TranslationDictionary) => string }) {
-  return (
-    <div className="flex flex-col items-center justify-center h-full min-h-[200px] border-2 border-dashed border-[var(--tp-border)] rounded-lg text-center p-6 gap-3">
-      <div className="text-4xl text-[var(--tp-text-3)]">⬡</div>
-      <div className="text-sm font-medium text-[var(--tp-text-2)]">{t('cfViewerStubTitle')}</div>
-      <div className="text-xs text-[var(--tp-text-3)]">{t('cfViewerStubDesc')}</div>
-      <div className="flex gap-4 text-xs text-[var(--tp-text-2)] mt-2">
-        <span><span className="text-[var(--tp-text-3)]">{t('cfFaceCount')}:</span> <strong>{faceCount}</strong></span>
-        <span><span className="text-[var(--tp-text-3)]">{t('cfBodyCount')}:</span> <strong>{bodyCount}</strong></span>
-      </div>
-    </div>
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Fusion status panel
 // ---------------------------------------------------------------------------
@@ -459,7 +445,12 @@ export default function CadFeaturesPage() {
   const [activeTab, setActiveTab] = useState<'features' | 'patterns' | 'fusion'>('features')
   const [entityCounts, setEntityCounts] = useState<Record<string, number>>({})
   const [formatId, setFormatId] = useState<string | null>(null)
+  // Phase J: viewer data
+  const [viewerData, setViewerData] = useState<ViewerData | null>(null)
+  // Phase K: selected face tags for highlight synchronization
+  const [selectedFaceTags, setSelectedFaceTags] = useState<string[]>([])
 
+  // Phase L: full session reset when new file is uploaded
   const reset = () => {
     setSessionId(null)
     setFaceCount(0)
@@ -467,6 +458,8 @@ export default function CadFeaturesPage() {
     setFeatureCount(0)
     setFeaturesData(null)
     setPatterns([])
+    setViewerData(null)
+    setSelectedFaceTags([])
     setFusion(null)
     setWarnings([])
     setError(null)
@@ -506,6 +499,8 @@ export default function CadFeaturesPage() {
       setWarnings(res.warnings ?? [])
       setEntityCounts(res.entity_counts ?? {})
       setFormatId(res.format_id ?? null)
+      // Phase J: fetch viewer geometry data (non-blocking, best-effort)
+      getViewerData(res.session_id).then(vd => setViewerData(vd)).catch(() => {})
       await loadSession(res.session_id)
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e))
@@ -736,10 +731,15 @@ export default function CadFeaturesPage() {
               )}
             </Card>
 
-            {/* Right: 3D viewer stub */}
-            <Card>
+            {/* Right: 3D viewer — Phase J/K */}
+            <Card className="overflow-hidden">
               <SectionLabel>{t('cfViewerLabel')}</SectionLabel>
-              <ViewerStub faceCount={faceCount} bodyCount={bodyCount} t={t} />
+              <CadViewer3D
+                viewerData={viewerData}
+                selectedFeatureFaceIds={selectedFaceTags}
+                onFaceSelect={(tag) => setSelectedFaceTags([String(tag)])}
+                className="h-80"
+              />
             </Card>
           </div>
         )}

@@ -175,3 +175,29 @@ export async function confirmFeatureWithDimension(
     { method: 'POST', body: JSON.stringify({ user_id: 'engineer', ...req }) },
   )
 }
+
+// Phase J: viewer geometry data
+export async function getViewerData(sessionId: string): Promise<ViewerData> {
+  return api<ViewerData>(
+    `/cad-features/${encodeURIComponent(sessionId)}/viewer-data`,
+  )
+}
+
+export interface ViewerData {
+  viewer_ready: boolean
+  format: string
+  body_count: number
+  surface_count: number
+  edge_count: number
+  bbox_min: [number, number, number] | null
+  bbox_max: [number, number, number] | null
+  faces: Array<{
+    tag: number
+    surface_class: string
+    bbox_min: [number, number, number]
+    bbox_max: [number, number, number]
+    normal: [number, number, number]
+    has_circular_boundary: boolean
+  }>
+  note: string
+}

@@ -33,6 +33,7 @@ import {
   type WorkflowHistoryItem,
   type WorkflowExportFormat,
 } from '../services/workflowHistory'
+import api, { ApiError, getStoredAuth } from '../services/apiClient'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -155,35 +156,25 @@ function statusColor(status: StageStatus): string {
 }
 
 // ---------------------------------------------------------------------------
-// API helpers
+// API helpers — canonical auth via apiClient (Phase C fix: MANUFACTURING_ANALYSIS_AUTH_ROOT_CAUSE)
+// Root cause: prior getAuthHeaders() called JSON.parse() on a raw JWT string,
+// which threw and fell back to returning {} — no Authorization header was sent.
+// Fix: use canonical api() from apiClient which reads the raw token directly.
 // ---------------------------------------------------------------------------
 
-function getAuthHeaders(): Record<string, string> {
-  try {
-    const raw = sessionStorage.getItem('machiningpro_token')
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    const token: string = parsed?.token ?? parsed
-    return token ? { Authorization: `Bearer ${token}` } : {}
-  } catch {
-    return {}
-  }
-}
-
 async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  const resp = await fetch(path, {
+  return api<T>(path.replace(/^\/api/, ''), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
-  if (!resp.ok) throw new Error(`${resp.status}: ${await resp.text()}`)
-  return resp.json()
 }
 
 async function apiGet<T>(path: string): Promise<T> {
-  const resp = await fetch(path, { headers: getAuthHeaders() })
-  if (!resp.ok) throw new Error(`${resp.status}: ${await resp.text()}`)
-  return resp.json()
+  return api<T>(path.replace(/^\/api/, ''))
+}
+
+function getAuthToken(): string | null {
+  return getStoredAuth().token
 }
 
 // ---------------------------------------------------------------------------
@@ -192,7 +183,9 @@ async function apiGet<T>(path: string): Promise<T> {
 
 async function downloadExport(workflowId: string, format: WorkflowExportFormat): Promise<void> {
   const url = buildExportUrl(workflowId, format)
-  const resp = await fetch(url, { headers: getAuthHeaders() })
+  const token = getAuthToken()
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  const resp = await fetch(url, { headers })
   if (!resp.ok) throw new Error(`Export failed: ${resp.status}: ${await resp.text()}`)
   const blob = await resp.blob()
   const cd = resp.headers.get('content-disposition') ?? ''
@@ -366,7 +359,12 @@ export default function WorkflowPage() {
       // Refresh history after run
       loadHistory()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      // Phase D: auth error UX — no raw JSON as primary message
+      if (err instanceof ApiError && err.status === 401) {
+        setError('Session expired or authentication required. Please sign in again.')
+      } else {
+        setError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
       setRunning(false)
     }
