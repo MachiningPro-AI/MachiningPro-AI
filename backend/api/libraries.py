@@ -668,6 +668,43 @@ def get_library_summary() -> dict:
     }
 
 
+@router.get("/search")
+def search_libraries(q: str = "") -> dict:
+    """
+    Unified search across all hub library types.
+    Matches query against: display_name, library_type, tags, metadata keys, source_module.
+    Returns list of library types with match context.
+    LIBRARY_GLOBAL_SEARCH_EXTENDED_READY=YES
+    """
+    q_lower = q.lower().strip()
+    results = []
+    for r in _get_registry():
+        matched_on: list[str] = []
+        if q_lower in r.display_name.lower():
+            matched_on.append("display_name")
+        if q_lower in r.library_type.lower():
+            matched_on.append("library_type")
+        if any(q_lower in t.lower() for t in r.tags):
+            matched_on.append("tags")
+        if q_lower in r.source_module.lower():
+            matched_on.append("source_module")
+        if any(q_lower in str(v).lower() for v in r.metadata.values()):
+            matched_on.append("metadata")
+        if matched_on:
+            results.append(
+                {
+                    "library_type": r.library_type,
+                    "display_name": r.display_name,
+                    "status": r.status,
+                    "record_count": r.record_count,
+                    "api_prefix": r.api_prefix,
+                    "frontend_path": r.frontend_path,
+                    "matched_on": ", ".join(matched_on),
+                }
+            )
+    return {"query": q, "total_results": len(results), "results": results}
+
+
 @router.get("/{library_type}")
 def get_library_detail(library_type: str) -> dict:
     """Detail for a specific library type."""

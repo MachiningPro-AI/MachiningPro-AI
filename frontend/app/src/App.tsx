@@ -29,6 +29,9 @@ import ReportsPage from './pages/ReportsPage'
 import AutonomousEngineeringPage from './pages/AutonomousEngineeringPage'
 import FullAutoAnalysisPage from './pages/FullAutoAnalysisPage'
 import LibrariesHubPage from './pages/LibrariesHubPage'
+import StandardsLibraryPage from './pages/StandardsLibraryPage'
+import CostRfqPage from './pages/CostRfqPage'
+import UserCompanyLibraryPage from './pages/UserCompanyLibraryPage'
 
 function CapabilityPendingPage({ title }: { title: string }) {
   const { t } = useLocale()
@@ -87,6 +90,9 @@ function ProtectedRoutes() {
         <Route path="app/resources/cutting-tools" element={<CuttingToolCatalogPage />} />
         <Route path="app/resources/tool-holders" element={<ToolHolderCatalogPage />} />
         <Route path="app/resources/libraries" element={<LibrariesHubPage />} />
+        <Route path="app/resources/libraries/standards" element={<StandardsLibraryPage />} />
+        <Route path="app/resources/libraries/cost-rfq" element={<CostRfqPage />} />
+        <Route path="app/resources/libraries/user-library" element={<UserCompanyLibraryPage />} />
 
         {/* CAD & Drawing */}
         <Route path="app/cad-drawing/cad-import" element={<CadImportPage />} />
