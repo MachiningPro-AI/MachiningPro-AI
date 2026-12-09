@@ -115,7 +115,8 @@ def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
     """
     try:
         import gmsh  # noqa: PLC0415
-    except ImportError:
+    except (ImportError, OSError):
+        # OSError: gmsh's C library (libGLU.so.1 etc.) is not installed on this host.
         return None
 
     tmp_path: str | None = None
@@ -562,6 +563,15 @@ def import_file(
             preview_mesh = _tessellate_iges(data)
         if preview_mesh is not None:
             has_renderable_geometry = True
+        elif _can_tessellate:
+            fidelity_events.append({
+                "class": "OPTIONAL_DEPENDENCY",
+                "description": (
+                    "3D preview mesh unavailable: gmsh/OpenGL system library not installed "
+                    "on this host. B-Rep analysis metadata is still returned. "
+                    "For full tessellation, deploy with libglu1-mesa installed."
+                ),
+            })
 
     # IGES-specific entity diagnostics (MUST 10, 11 — IGES robustness spec).
     iges_diagnostics: dict[str, Any] | None = None
