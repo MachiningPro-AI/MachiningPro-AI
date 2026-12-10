@@ -35,7 +35,7 @@ RUN cd frontend/app && npm run build
 # -----------------------------------------------------------------------------
 # Stage 2: Python CAD runtime (conda-forge / micromamba)
 # -----------------------------------------------------------------------------
-FROM mambaorg/micromamba:2-bookworm-slim AS runtime
+FROM mambaorg/micromamba:2-debian12-slim AS runtime
 
 # System libraries (run as root before switching to conda user)
 USER root
