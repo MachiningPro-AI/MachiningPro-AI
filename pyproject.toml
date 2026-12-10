@@ -28,7 +28,7 @@ dependencies = [
 
 [project.optional-dependencies]
 cad-kernel = [
-    "pythonocc-core>=7.8.0,<8",
+    "pythonocc-core>=7.8.0",
 ]
 ocr = [
     "pytesseract>=0.3.13,<0.4",

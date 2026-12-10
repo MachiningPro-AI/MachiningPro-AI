@@ -1,20 +1,20 @@
 # =============================================================================
 # MachiningPro AI — Production Docker Image
-# BETA11_RENDER_FULL_CAD_KERNEL_DOCKER_01
+# MACHININGPRO_AI_RENDER_DOCKER_PYTHONOCC_CONDA_FIX_01
 #
 # Two-stage build:
 #   Stage 1 (frontend-build): Node 22 — Vite/TypeScript SPA compilation
-#   Stage 2 (runtime):        Python 3.11-slim — FastAPI + gmsh + pythonocc-core
+#   Stage 2 (runtime):        mambaorg/micromamba — conda-forge CAD kernel
 #
 # Key dependencies:
-#   libglu1-mesa   — gmsh OpenGL tessellation (libGLU.so.1)
-#   libgomp1       — OpenMP, used by OpenCASCADE for parallel mesh operations
-#   tesseract-ocr  — OCR (pytesseract binary; optional in app logic)
-#   pythonocc-core — OpenCASCADE Python bindings for STEP/IGES B-Rep (Level 2)
-#   gmsh==4.15.2   — STEP/IGES tessellation via bundled OCC backend
+#   libglu1-mesa              — gmsh OpenGL tessellation (libGLU.so.1)
+#   libgomp1                  — OpenMP for OpenCASCADE parallel mesh operations
+#   tesseract-ocr             — OCR binary (optional in app logic)
+#   pythonocc-core 8.0.1.2    — conda-forge OpenCASCADE Python bindings
+#   gmsh==4.15.2              — STEP/IGES tessellation via bundled OCC backend
 #
-# Runtime environment variable:
-#   PORT — injected by Render at startup; defaults to 10000
+# pythonocc-core has no PyPI wheel; conda-forge (micromamba) is the only
+# supported distribution channel for linux-64.
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -33,14 +33,12 @@ COPY frontend/app/ ./frontend/app/
 RUN cd frontend/app && npm run build
 
 # -----------------------------------------------------------------------------
-# Stage 2: Python CAD runtime (Python 3.11-slim / Debian Bookworm)
+# Stage 2: Python CAD runtime (conda-forge / micromamba)
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim AS runtime
+FROM mambaorg/micromamba:2-bookworm-slim AS runtime
 
-# System libraries
-#   libglu1-mesa  : gmsh requires libGLU.so.1 for 3D tessellation
-#   libgomp1      : OpenMP used by OCCT for parallel B-Rep operations
-#   tesseract-ocr : OCR binary for pytesseract (optional in app; never blocks startup)
+# System libraries (run as root before switching to conda user)
+USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libglu1-mesa \
@@ -48,16 +46,26 @@ RUN apt-get update \
         tesseract-ocr \
     && rm -rf /var/lib/apt/lists/*
 
+# Install Python 3.12 + pythonocc-core 8.0.1.2 from conda-forge.
+# conda-forge is the only supported channel for pythonocc-core on linux-64.
+RUN micromamba install -y -n base -c conda-forge \
+        "python=3.12" \
+        "pythonocc-core=8.0.1.2" \
+    && micromamba clean --all --yes
+
+# Put conda bin on PATH so python, pip, uvicorn all resolve to the conda env.
+# This is the single Python runtime — gmsh (pip) and pythonocc-core (conda)
+# share the same Python 3.12 interpreter at /opt/conda/bin/python.
+ENV PATH="/opt/conda/bin:${PATH}"
+
 WORKDIR /app
 
-# Install Python dependencies
-#   Step 1: copy project manifest and install declared dependencies + app package
-#   Step 2: install pythonocc-core (OpenCASCADE Python bindings, STEP Level 2)
+# Install project Python dependencies into the conda Python environment.
+# pythonocc-core is listed only as an optional extra in pyproject.toml
+# ([cad-kernel]) so pip install . does NOT attempt to install it.
 COPY pyproject.toml README.md ./
 COPY backend/ ./backend/
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir . \
-    && pip install --no-cache-dir "pythonocc-core>=7.8.0,<8"
+RUN pip install --no-cache-dir .
 
 # Ensure the backend module is loaded from /app (project layout),
 # not from the site-packages copy, so app.py resolves frontend/dist correctly.
@@ -67,15 +75,25 @@ ENV PYTHONPATH=/app
 # Target: /app/frontend/dist — matches app.py path resolution
 COPY --from=frontend-build /build/frontend/dist ./frontend/dist
 
+# Data directory for SQLite databases (created at runtime by the app)
+RUN mkdir -p /app/data
+
 # Non-root user for container security
 RUN useradd --system --no-create-home --shell /bin/false appuser \
-    && mkdir -p /app/data \
     && chown -R appuser:appuser /app
 
 USER appuser
 
+# Build-time import validation
+RUN python -c "\
+from OCC.Core.STEPControl import STEPControl_Reader; \
+from OCC.Core.IGESControl import IGESControl_Reader; \
+from OCC.Core.BRep import BRep_Tool; \
+print('PYTHONOCC_OK')"
+RUN python -c "import gmsh; print(gmsh.__version__)"
+
 # Health check (Render also uses healthCheckPath in render.yaml)
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:${PORT:-10000}/api/health')" || exit 1
 
 # Start command — PORT is injected by Render at runtime
