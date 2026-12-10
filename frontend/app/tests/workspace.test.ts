@@ -1225,3 +1225,81 @@ describe('SERVER_RENDER_FORMATS render guard — STEP/IGES mesh visibility fix',
     assert.ok(!shouldSkipRenderEffect({ format: 'STEP' }, mesh))
   })
 })
+
+// ---------------------------------------------------------------------------
+// Nonfinite tessellation UX — CAM_WORKSPACE_PARTIAL_PREVIEW_UX_READY
+// ---------------------------------------------------------------------------
+
+describe('Nonfinite tessellation UX — GEOMETRY IMPORTED / PREVIEW UNAVAILABLE', () => {
+  type TessellationStatus = 'SUCCESS' | 'FAILED' | 'NOT_ATTEMPTED' | 'NOT_VERIFIABLE'
+  type FileLoadStatus =
+    | 'IDLE' | 'LOADING' | 'GEOMETRY_READY'
+    | 'GEOMETRY_READY_WITH_WARNINGS' | 'FAILED' | 'UNSUPPORTED'
+
+  interface IgesDiag {
+    tessellation_status?: TessellationStatus
+  }
+  interface ImportResult {
+    preview_mesh?: object | null
+    iges_diagnostics?: IgesDiag | null
+    fidelity_events?: Array<{ class: string; description: string }>
+  }
+
+  // Mirror the CAM workspace decision logic
+  function resolveLoadStatus(result: ImportResult): FileLoadStatus {
+    if (result.preview_mesh) return 'GEOMETRY_READY'
+    if (result.iges_diagnostics?.tessellation_status === 'NOT_VERIFIABLE') {
+      return 'GEOMETRY_READY_WITH_WARNINGS'
+    }
+    return 'FAILED'
+  }
+
+  it('NOT_VERIFIABLE tessellation → GEOMETRY_READY_WITH_WARNINGS (not FAILED)', () => {
+    const result: ImportResult = {
+      preview_mesh: null,
+      iges_diagnostics: { tessellation_status: 'NOT_VERIFIABLE' },
+      fidelity_events: [{ class: 'PREVIEW_MESH_NONFINITE_COORDINATES', description: 'IGES geometry was imported, but a reliable preview mesh could not be generated.' }],
+    }
+    assert.strictEqual(resolveLoadStatus(result), 'GEOMETRY_READY_WITH_WARNINGS')
+  })
+
+  it('no preview_mesh + SUCCESS tessellation → FAILED (geometry was not produced)', () => {
+    const result: ImportResult = {
+      preview_mesh: null,
+      iges_diagnostics: { tessellation_status: 'SUCCESS' },
+    }
+    assert.strictEqual(resolveLoadStatus(result), 'FAILED')
+  })
+
+  it('preview_mesh present → GEOMETRY_READY regardless of tessellation_status', () => {
+    const result: ImportResult = {
+      preview_mesh: { vertex_count: 100, triangle_count: 50 },
+      iges_diagnostics: { tessellation_status: 'SUCCESS' },
+    }
+    assert.strictEqual(resolveLoadStatus(result), 'GEOMETRY_READY')
+  })
+
+  it('no preview_mesh + FAILED tessellation → FAILED', () => {
+    const result: ImportResult = {
+      preview_mesh: null,
+      iges_diagnostics: { tessellation_status: 'FAILED' },
+    }
+    assert.strictEqual(resolveLoadStatus(result), 'FAILED')
+  })
+
+  it('NOT_VERIFIABLE: warning message references preview mesh', () => {
+    const events = [
+      { class: 'PREVIEW_MESH_NONFINITE_COORDINATES', description: 'IGES geometry was imported, but a reliable preview mesh could not be generated for part of the surface geometry.' },
+    ]
+    const nonfiniteEvent = events.find(ev => ev.class === 'PREVIEW_MESH_NONFINITE_COORDINATES')
+    assert.ok(nonfiniteEvent, 'PREVIEW_MESH_NONFINITE_COORDINATES event must be present')
+    assert.ok(nonfiniteEvent.description.toLowerCase().includes('preview mesh'), 'Description must reference preview mesh')
+    assert.ok(nonfiniteEvent.description.toLowerCase().includes('imported'), 'Description must state geometry was imported')
+  })
+
+  it('NOT_VERIFIABLE: tessellation_status type includes NOT_VERIFIABLE', () => {
+    // Type-level guard: NOT_VERIFIABLE must be a valid TessellationStatus value
+    const status: TessellationStatus = 'NOT_VERIFIABLE'
+    assert.strictEqual(status, 'NOT_VERIFIABLE')
+  })
+})

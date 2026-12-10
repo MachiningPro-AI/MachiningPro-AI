@@ -101,7 +101,7 @@ export interface ImportResult {
     parser_status?: 'SUCCESS' | 'PARTIAL'
     cyclic_reference_count?: number
     cyclic_reference_des?: number[]
-    tessellation_status?: 'SUCCESS' | 'FAILED' | 'NOT_ATTEMPTED'
+    tessellation_status?: 'SUCCESS' | 'FAILED' | 'NOT_ATTEMPTED' | 'NOT_VERIFIABLE'
     vertex_count?: number
     triangle_count?: number
   } | null

@@ -18,6 +18,7 @@ Level 0–1 metadata for ALL supported formats.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import tempfile
@@ -88,6 +89,11 @@ _FAMILY_LABELS: dict[str, str] = {
 # Serialize all gmsh calls: gmsh has global process state.  Concurrent callers
 # (e.g. two simultaneous /api/import requests) must not interleave gmsh calls.
 _GMSH_TESSELLATE_LOCK = threading.Lock()
+
+# Sentinel returned by _tessellate_brep when gmsh/OCC produces non-finite coordinates.
+# Not a valid mesh dict; callers must check "_nonfinite_coordinates" and treat as a
+# structured failure rather than a successful tessellation.
+_NONFINITE_MESH_SENTINEL: dict[str, Any] = {"_nonfinite_coordinates": True}
 
 
 def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
@@ -194,6 +200,14 @@ def _tessellate_brep(data: bytes, suffix: str) -> dict[str, Any] | None:
                 xs = coords[0::3]
                 ys = coords[1::3]
                 zs = coords[2::3]
+
+                # Non-finite coordinate guard: gmsh/OCC tessellation of degenerate
+                # IGES surface geometry can produce NaN or Inf.  JSONResponse with
+                # allow_nan=False would raise ValueError and return HTTP 500.
+                # Return the sentinel so the caller can record a structured warning
+                # and serve preview_mesh=None without crashing.
+                if not all(math.isfinite(c) for c in coords):
+                    return _NONFINITE_MESH_SENTINEL
 
                 return {
                     "positions": [float(c) for c in coords],
@@ -534,9 +548,11 @@ def import_file(
             "dimensionality": dimensionality,
             "geometry_parse_ratio": parse_ratio,
         }
-        # Populate IGES bounds from bounding box when not already set from metadata
+        # Populate IGES bounds from bounding box when not already set from metadata.
+        # Guard against non-finite values: IGES surfaces with degenerate geometry
+        # can produce NaN/Inf bounding box coordinates that would crash JSONResponse.
         if bounds is None and bb is not None:
-            bounds = {
+            _bb_candidate = {
                 "xmin": float(bb.min_point.x.value),
                 "xmax": float(bb.max_point.x.value),
                 "ymin": float(bb.min_point.y.value),
@@ -544,6 +560,8 @@ def import_file(
                 "zmin": float(bb.min_point.z.value),
                 "zmax": float(bb.max_point.z.value),
             }
+            if all(math.isfinite(v) for v in _bb_candidate.values()):
+                bounds = _bb_candidate
 
     # B-Rep preview: local gmsh tessellation (STEP and IGES).
     # Attempted whenever the file reached at least Level 1 parsing (header
@@ -552,18 +570,37 @@ def import_file(
     # directly from the raw bytes without a geometry kernel, so the condition
     # is relaxed to "not an outright parse failure."
     preview_mesh: dict[str, Any] | None = None
+    _tess_nonfinite = False  # True when tessellation produced non-finite coordinates
     _can_tessellate = import_status not in ("FAILED", "UNRECOGNIZED", "PARSE_ERROR")
     if (
         document.format_descriptor.family == FormatFamily.NEUTRAL_EXCHANGE
         and _can_tessellate
     ):
         if format_id.startswith("STEP"):
-            preview_mesh = _tessellate_step(data)
+            _raw_mesh = _tessellate_step(data)
         elif format_id == "IGES":
-            preview_mesh = _tessellate_iges(data)
+            _raw_mesh = _tessellate_iges(data)
+        else:
+            _raw_mesh = None
+
+        if isinstance(_raw_mesh, dict) and _raw_mesh.get("_nonfinite_coordinates"):
+            # Tessellation ran but produced NaN/Inf coords — discard the invalid mesh
+            # and record a structured warning.  Valid B-Rep metadata is preserved.
+            _tess_nonfinite = True
+            fidelity_events.append({
+                "class": "PREVIEW_MESH_NONFINITE_COORDINATES",
+                "description": (
+                    "PREVIEW_MESH_NONFINITE_COORDINATES: IGES geometry was imported, "
+                    "but a reliable preview mesh could not be generated for part of the "
+                    "surface geometry. B-Rep metadata and topology are preserved."
+                ),
+            })
+        else:
+            preview_mesh = _raw_mesh
+
         if preview_mesh is not None:
             has_renderable_geometry = True
-        elif _can_tessellate:
+        elif not _tess_nonfinite:
             fidelity_events.append({
                 "class": "OPTIONAL_DEPENDENCY",
                 "description": (
@@ -630,9 +667,12 @@ def import_file(
                 if _de not in _cyclic_des:
                     _cyclic_des.append(_de)
         _parser_status = "PARTIAL" if _cyclic_events else "SUCCESS"
-        # Tessellation outcome derived from mesh presence and tessellate flag.
+        # Tessellation outcome derived from mesh presence, tessellate flag, and
+        # whether the tessellation produced non-finite coordinates.
         if not _can_tessellate:
             _tess_status = "NOT_ATTEMPTED"
+        elif _tess_nonfinite:
+            _tess_status = "NOT_VERIFIABLE"
         elif _has_iges_mesh:
             _tess_status = "SUCCESS"
         else:

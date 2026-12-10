@@ -639,6 +639,19 @@ export default function CadCamWorkspacePage() {
           } else {
             setImportWarning(null)
           }
+        } else if (result.iges_diagnostics?.tessellation_status === 'NOT_VERIFIABLE') {
+          // GEOMETRY IMPORTED / PREVIEW UNAVAILABLE — not a failure.
+          // Tessellation produced non-finite coordinates; geometry metadata is preserved.
+          const nonfiniteEvent = result.fidelity_events?.find(
+            ev => ev.class === 'PREVIEW_MESH_NONFINITE_COORDINATES'
+          )
+          setImportWarning({
+            details: [
+              nonfiniteEvent?.description
+                ?? 'IGES geometry was imported, but a reliable preview mesh could not be generated for part of the surface geometry.',
+            ],
+          })
+          setFileLoadStatus('GEOMETRY_READY_WITH_WARNINGS')
         } else {
           // MUST 13: structured diagnostic from real API data
           const firstError = result.fidelity_events?.find(ev => ev.class === 'LOST' || ev.class === 'UNSUPPORTED')
