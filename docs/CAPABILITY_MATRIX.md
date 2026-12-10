@@ -28,7 +28,7 @@ Version: 1.0.0-beta.11 | Date: 2026-12-09 (Part 1+2 Universal CAD Interoperabili
 | Export (PDF/DOCX/XLSX/ZIP) | BETA_READY | /api/reports/generate/{format}/download |
 | Workflow Persistence | BETA_READY | SQLite (data/workflows.db); WAL mode; survives restart |
 | Report History Persistence | BETA_READY | SQLite (data/report_history.db); persistent artifact store |
-| STEP Level 2 B-Rep | OPTIONAL_DEPENDENCY | Requires pythonocc-core |
+| STEP Level 2 B-Rep | DOCKER_ONLY | pythonocc-core installed in Docker runtime; native Render runtime lacks libglu1-mesa (KL-68 RESOLVED) |
 | VLM/OCR Analysis | OPTIONAL_DEPENDENCY | Requires Ollama + granite3.2-vision:2b |
 | Multi-user Auth | NOT_IMPLEMENTED | Single shared credential |
 | Exact Gouge Detection | BETA_READY | GOUGE_GEOMETRY=BREP_EXACT (OCC Boolean); GOUGE_VOLUME=APPROXIMATE (~0.42%); KL-07 RESOLVED; KL-26 volume approx; KL-27 parametric tool |

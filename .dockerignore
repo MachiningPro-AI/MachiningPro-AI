@@ -1,0 +1,65 @@
+# MachiningPro AI — Docker build context exclusions
+# Keeps the build context lean: excludes dev/test/CI artifacts.
+
+# Version control
+.git/
+.gitignore
+
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Frontend source (built in Stage 1 by npm; source not needed in runtime stage)
+frontend/app/node_modules/
+# Note: frontend/app/ source IS needed in Stage 1 (COPY frontend/app/ ...)
+#       Do NOT exclude frontend/app/ itself.
+
+# Local development databases (ephemeral; created at runtime in container)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+
+# Environment files (secrets — never bake into image)
+.env
+.env.local
+.env.*.local
+
+# Test suite (not needed in production image)
+tests/
+
+# Documentation (not needed in runtime)
+docs/
+
+# CI / editor noise
+.github/
+.vscode/
+.idea/
+*.iml
+
+# OS artefacts
+.DS_Store
+Thumbs.db
+
+# Large sample files (not part of the application)
+*.step
+*.stp
+*.iges
+*.igs
+*.stl
+*.obj
+
+# Log files
+*.log
+logs/

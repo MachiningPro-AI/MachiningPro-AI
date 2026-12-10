@@ -3,6 +3,7 @@
 **Qualification:** V1_0_0_BETA_4_RELEASE_CANDIDATE_QUALIFICATION_01  
 **Date:** 2026-11-27  
 **Commit:** 852ca0a  
+**Updated:** BETA11_RENDER_FULL_CAD_KERNEL_DOCKER_01 (2026-12-10)  
 
 ---
 
@@ -15,6 +16,15 @@ STEP files are analyzed via GMSH OCC topology. Features are classified by surfac
 
 **KL-02 — PYTHONOCC_REQUIRED=NO but recognition is not production-exact**  
 Full B-Rep feature recognition (slot depth, chamfer angle, thread geometry) is not available without pythonocc-core. Current recognition covers: HOLE (cylindrical + circular boundary), PLANAR_FACE. All other feature types require manual classification.
+
+**KL-68 — STEP/IGES tessellation requires Docker runtime on Render**  
+The native Render Python runtime lacks `libglu1-mesa` (provides `libGLU.so.1`) required by the
+bundled gmsh wheel. Without it, all STEP/IGES tessellation fails with an OSError and returns
+`STAGE=NO_GEOMETRY_RETURNED` on the live deployment.  
+*Resolution:* `Dockerfile` added for Docker deployment (`env: docker` in `render.yaml`). The
+Docker image installs `libglu1-mesa` explicitly and also provides `pythonocc-core>=7.8.0` for
+Level 2 B-Rep normalization. See `docs/deployment/RENDER_DOCKER_CAD_KERNEL.md`.  
+*Status:* **RESOLVED** — Docker deployment configuration complete (2026-12-10).
 
 **KL-03 — IGES files import with PARTIAL_SUCCESS**  
 Complex IGES files with boundary entity types 142/141 (trimmed surfaces) may generate non-fatal warnings and be imported as `PARTIAL_SUCCESS`. Geometry is usable but may have minor tessellation gaps.

@@ -2,6 +2,11 @@
 # Single web service: FastAPI serves both the API and the React SPA (same-origin).
 # Free tier: ephemeral storage only — workflow history is lost on restart/redeploy.
 #
+# Runtime: Docker (see Dockerfile in repo root)
+#   - Stage 1: Node 22 frontend build (Vite/TypeScript SPA)
+#   - Stage 2: Python 3.11-slim with gmsh + pythonocc-core (OpenCASCADE)
+#   - System deps: libglu1-mesa + libgomp1 + tesseract-ocr (all in Dockerfile)
+#
 # Setup steps:
 #   1. Connect this repo to Render.
 #   2. Render detects render.yaml and offers to create the service.
@@ -11,15 +16,11 @@
 services:
   - type: web
     name: machiningpro-ai-demo
-    env: python
+    env: docker
     plan: free
     branch: main
-    # libglu1-mesa: required by gmsh Python wheel for 3D tessellation (libGLU.so.1).
-    # Render installs nativePackages with correct system privileges before buildCommand.
-    nativePackages:
-      - libglu1-mesa
-    buildCommand: cd frontend/app && npm ci && npm run build && cd ../.. && pip install .
-    startCommand: uvicorn backend.api.app:app --host 0.0.0.0 --port $PORT
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /api/health
 
     envVars:
@@ -39,11 +40,6 @@ services:
 
       - key: VITE_DEMO_PASSWORD
         value: "A1234"
-
-      # --- Node.js version for npm build step ---
-      # Vite 8 requires Node ^20.19.0 || >=22.12.0; Render defaults to Node 18.
-      - key: NODE_VERSION
-        value: "22"
 
       # --- CORS (leave empty for same-origin/single-service deployment) ---
       # Set to a comma-separated list of allowed origins only for split-service deployment.
