@@ -69,6 +69,12 @@ class WorkflowContext:
     adaptive_ref: str | None = None
     digital_twin_refs: list[str] = field(default_factory=list)
 
+    # Canonical geometry/topology objects resolved from the CAD import stage.
+    # Set by CadImportRunner when a B-Rep kernel is available (STEP/IGES via gmsh+OCC).
+    # feature_runner reads these instead of passing None to recognize_features().
+    canonical_geometry: Any = None
+    canonical_topology: Any = None
+
     # Accumulated lightweight data snapshots used by downstream stages
     # (only set when needed for cross-stage dependencies)
     material_iso_group: str | None = None

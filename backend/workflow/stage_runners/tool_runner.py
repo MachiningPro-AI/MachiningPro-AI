@@ -54,13 +54,17 @@ class ToolSelectionRunner(StageRunner):
             tool_candidates_ref = f"TOOLS_{ctx.workflow_id}"
             ctx.tool_candidates_ref = tool_candidates_ref
             if tool_result.recommended:
-                ctx.selected_tool_ids = [t.stable_id for t in tool_result.recommended[:3]]
+                # ToolSelectionCandidate wraps the tool — stable_id is on .tool
+                ctx.selected_tool_ids = [
+                    t.tool.stable_id for t in tool_result.recommended[:3]
+                ]
             else:
                 ctx.selected_tool_ids = []
 
             result.output_refs["tool_candidates_ref"] = tool_candidates_ref
             result.output_refs["recommended_count"] = len(tool_result.recommended)
-            result.output_refs["pass_count"] = len(tool_result.pass_candidates)
+            result.output_refs["uncertain_count"] = len(tool_result.uncertain)
+            result.output_refs["rejected_count"] = len(tool_result.rejected)
             result.provenance["tool_provider"] = "ToolPipelineAdapter"
             result.provenance["evidence"] = "CONFIRMED"
             result.status = StageStatus.PASS

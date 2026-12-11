@@ -924,7 +924,7 @@ def seed_material_library() -> list[MaterialCatalogRecord]:
                 standard_din="AlMg1SiCu",
                 standard_aisi="6061",
                 standard_uns="A96061",
-                aliases=["6061-T6", "6061", "EN AW-6061", "AA6061"],
+                aliases=["6061-T6", "6061", "EN AW-6061", "AA6061", "AL6061", "6061-T651"],
             ),
             properties=MaterialProperty(density_kg_m3=2700.0),
             conditions=[

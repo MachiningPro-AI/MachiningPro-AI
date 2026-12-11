@@ -42,10 +42,17 @@ class MachineSelectionRunner(StageRunner):
                 MachineLookupStatus,
                 MachinePipelineAdapter,
             )
+            from backend.machine_library.registry import MachineCatalogError, MachineCatalogRegistry
             from backend.machine_library.seed_catalog import seed_machine_library
 
-            adapter = MachinePipelineAdapter()
-            registry = seed_machine_library()
+            # seed_machine_library() returns list[MachineCatalogRecord]; wrap in registry
+            # for .all()/.get() access.
+            records = seed_machine_library()
+            registry = MachineCatalogRegistry()
+            for _rec in records:
+                registry.register(_rec)
+
+            adapter = MachinePipelineAdapter(registry=registry)
 
             # Collect all machine stable_ids as candidates
             all_ids = [r.stable_id for r in registry.all()]
@@ -90,9 +97,13 @@ class MachineSelectionRunner(StageRunner):
             ctx.selected_machine_id = candidates[0]
 
             # Store the library MachineClass for downstream mapper use
-            primary_record = registry.get(candidates[0])
-            if primary_record and hasattr(primary_record, "machine_class"):
-                ctx.machine_class_library = str(primary_record.machine_class)
+            # registry.get() raises MachineCatalogError when not found; guard it.
+            try:
+                primary_record = registry.get(candidates[0])
+                if hasattr(primary_record, "machine_class"):
+                    ctx.machine_class_library = str(primary_record.machine_class)
+            except MachineCatalogError:
+                pass
 
             result.output_refs["machine_candidates_ref"] = machine_candidates_ref
             result.output_refs["candidate_count"] = len(candidates)

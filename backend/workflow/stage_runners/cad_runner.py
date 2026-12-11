@@ -156,4 +156,106 @@ class CadImportRunner(StageRunner):
         ctx.cad_provenance = {"format": "STEP", "path": path, "ref": geo_ref}
         result.provenance["adapter"] = "StepTokenAdapter"
         result.provenance["normalization_status"] = str(doc.normalization_status)
+        # Level 2: attempt B-Rep canonical geometry/topology extraction via gmsh+OCC
+        self._try_build_canonical_step(path, ctx, result)
         return geo_ref
+
+    def _try_build_canonical_step(
+        self, path: str, ctx: WorkflowContext, result: StageResult
+    ) -> None:
+        """Extract CanonicalGeometry and CanonicalTopology from STEP via gmsh+OCC.
+
+        Stores results in ctx.canonical_geometry and ctx.canonical_topology.
+        Silently adds a warning if gmsh/OCC is unavailable or the parse fails.
+        Never raises; never fabricates geometry.
+        """
+        try:
+            from decimal import Decimal
+
+            from backend.domain.units import Quantity, Unit
+            from backend.interoperability.geometry import (
+                BoundingBox3D,
+                CanonicalGeometry,
+                CanonicalPoint3D,
+                CanonicalSurface,
+                CanonicalSurfaceType,
+            )
+            from backend.step_brep.gmsh_step_parser import parse_step_file
+            from backend.step_brep.topology_adapter import build_canonical_topology
+
+            # --- gmsh B-Rep parse ---
+            import_record = parse_step_file(path)
+            if not import_record.is_qualified:
+                result.warnings.append(
+                    "STEP B-Rep kernel parse did not qualify: "
+                    f"{import_record.failure_reason or 'unknown'}"
+                )
+                return
+
+            # --- Build CanonicalGeometry from face summaries ---
+            _SC_TO_SURF: dict[str, CanonicalSurfaceType] = {
+                "PLANAR": CanonicalSurfaceType.PLANE,
+                "CYLINDRICAL": CanonicalSurfaceType.CYLINDER,
+                "UNKNOWN": CanonicalSurfaceType.UNKNOWN,
+            }
+            surfaces: list[CanonicalSurface] = []
+            for face in import_record.faces:
+                surf_type = _SC_TO_SURF.get(
+                    str(getattr(face, "surface_class", "UNKNOWN")),
+                    CanonicalSurfaceType.UNKNOWN,
+                )
+                surfaces.append(
+                    CanonicalSurface(
+                        surface_id=f"S-{face.tag}",
+                        surface_type=surf_type,
+                        source_entity_ref=f"gmsh:face:{face.tag}",
+                    )
+                )
+
+            def _qty(v: float) -> Quantity:
+                return Quantity(value=Decimal(str(round(v, 6))), unit=Unit.MM)
+
+            bbox = None
+            if import_record.bbox_min and import_record.bbox_max:
+                b0, b1 = import_record.bbox_min, import_record.bbox_max
+                bbox = BoundingBox3D(
+                    min_point=CanonicalPoint3D(
+                        x=_qty(b0[0]), y=_qty(b0[1]), z=_qty(b0[2])
+                    ),
+                    max_point=CanonicalPoint3D(
+                        x=_qty(b1[0]), y=_qty(b1[1]), z=_qty(b1[2])
+                    ),
+                )
+
+            geo = CanonicalGeometry(
+                geometry_id=f"GEO_{ctx.workflow_id}",
+                surfaces=tuple(surfaces),
+                bounding_box=bbox,
+                source_entity_ref=path,
+            )
+
+            # --- Build CanonicalTopology from the still-active gmsh model ---
+            # parse_step_file() leaves the model loaded; build_canonical_topology()
+            # reads from it without calling initialize/clear/finalize.
+            topo = build_canonical_topology(
+                topology_id=f"TOPO_{ctx.workflow_id}",
+                step_path=path,
+            )
+
+            ctx.canonical_geometry = geo
+            ctx.canonical_topology = topo
+            result.provenance["canonical_surfaces"] = len(surfaces)
+            result.provenance["canonical_topology_faces"] = (
+                sum(len(b.shells) for b in topo.bodies) if topo.bodies else 0
+            )
+            result.provenance["brep_kernel"] = "gmsh-occ"
+
+        except ImportError:
+            result.warnings.append(
+                "gmsh/OCC unavailable — canonical geometry not extracted; "
+                "feature recognition will use 2D/NONE path"
+            )
+        except Exception as exc:
+            result.warnings.append(
+                f"Canonical geometry extraction failed (non-fatal): {exc!r}"
+            )
