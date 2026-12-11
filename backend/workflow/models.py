@@ -75,6 +75,15 @@ class WorkflowContext:
     canonical_geometry: Any = None
     canonical_topology: Any = None
 
+    # Real ManufacturingFeature objects from FEATURE_RECOGNITION.
+    # Set by FeatureRecognitionRunner; consumed by ProcessPlanningRunner.
+    # Tuple of ManufacturingFeature instances (immutable; never copy or re-create).
+    recognized_features: tuple = field(default_factory=tuple)
+
+    # ProcessPlanStep objects built by ProcessPlanningRunner from recognized_features.
+    # Consumed by MachineSelectionRunner and ToolSelectionRunner for real operation data.
+    process_steps: tuple = field(default_factory=tuple)
+
     # Accumulated lightweight data snapshots used by downstream stages
     # (only set when needed for cross-stage dependencies)
     material_iso_group: str | None = None

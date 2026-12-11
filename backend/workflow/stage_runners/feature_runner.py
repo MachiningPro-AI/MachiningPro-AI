@@ -56,10 +56,16 @@ class FeatureRecognitionRunner(StageRunner):
             )
             features_ref = f"FEATURES_{ctx.workflow_id}"
             ctx.features_ref = features_ref
+            # Store the real ManufacturingFeature objects so ProcessPlanningRunner
+            # can build real steps from them without an opaque ref lookup.
+            ctx.recognized_features = recog_result.features
             result.output_refs["features_ref"] = features_ref
             result.output_refs["feature_count"] = len(recog_result.features)
             result.output_refs["topology_available"] = recog_result.topology_available
             result.output_refs["adjacency_available"] = recog_result.adjacency_available
+            result.output_refs["feature_types"] = sorted(
+                {str(f.feature_type) for f in recog_result.features}
+            )
             result.provenance["recognition_path"] = recog_result.recognition_basis
             result.provenance["feature_count"] = len(recog_result.features)
             result.provenance["real_geometry_used"] = ctx.canonical_geometry is not None

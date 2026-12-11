@@ -43,11 +43,31 @@ class ToolSelectionRunner(StageRunner):
             )
 
             adapter = ToolPipelineAdapter()
-            # Build a minimal request using available context
+
+            # Determine operation from real process steps when available.
+            # Use the first step with a known operation; fall back to MILLING
+            # only when no real steps are present.
+            real_operation: str | None = None
+            for step in ctx.process_steps:
+                if step.operation_type:
+                    real_operation = str(step.operation_type)
+                    break
+
+            operation = real_operation or "milling"
+
+            # Determine spindle interface from selected machine when available
+            spindle_interface: str | None = None
+            if ctx.selected_machine_id:
+                from backend.integration.machine_adapter import MachinePipelineAdapter
+                _mac_adapter = MachinePipelineAdapter()
+                _lookup = _mac_adapter.lookup(ctx.selected_machine_id)
+                if _lookup.normalized_spindle:
+                    spindle_interface = str(_lookup.normalized_spindle)
+
             request = ToolPipelineRequest(
-                operation="MILLING",
+                operation=operation,
                 iso_material_group=ctx.material_iso_group,
-                spindle_interface=None,
+                spindle_interface=spindle_interface,
             )
             tool_result = adapter.select(request)
 
@@ -65,7 +85,11 @@ class ToolSelectionRunner(StageRunner):
             result.output_refs["recommended_count"] = len(tool_result.recommended)
             result.output_refs["uncertain_count"] = len(tool_result.uncertain)
             result.output_refs["rejected_count"] = len(tool_result.rejected)
+            result.output_refs["operation_used"] = operation
+            result.output_refs["real_operation_from_steps"] = real_operation is not None
+            result.output_refs["spindle_interface_used"] = spindle_interface
             result.provenance["tool_provider"] = "ToolPipelineAdapter"
+            result.provenance["real_operation_used"] = real_operation is not None
             result.provenance["evidence"] = "CONFIRMED"
             result.status = StageStatus.PASS
 

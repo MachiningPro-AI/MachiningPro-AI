@@ -40,7 +40,10 @@ class ProcessPlanningRunner(StageRunner):
             from backend.domain.base import Provenance
             from backend.domain.enums import ProvenanceType
             from backend.process_planning import ProcessPlanBuilder
-            from backend.process_planning.models import PlanStatus
+            from backend.process_planning.feature_operation_mapper import (
+                map_feature_to_operation,
+            )
+            from backend.process_planning.models import PlanStatus, ProcessPlanStep, ReviewStatus
 
             plan_id = f"PP_{ctx.workflow_id}"
             part_id = ctx.part_reference
@@ -56,16 +59,55 @@ class ProcessPlanningRunner(StageRunner):
                 part_id=part_id,
                 provenance=provenance,
             )
-            # No explicit steps wired yet — plan will be INCOMPLETE (R-2810)
+
+            # Wire real ManufacturingFeature objects → ProcessPlanStep candidates.
+            # ctx.recognized_features is set by FeatureRecognitionRunner.
+            steps_added: list[ProcessPlanStep] = []
+            unsupported_feature_types: list[str] = []
+            for seq_idx, feature in enumerate(ctx.recognized_features):
+                operation = map_feature_to_operation(feature)
+                if operation is None:
+                    # Ambiguous feature — record as a known-unknown, do not invent op.
+                    unsupported_feature_types.append(str(feature.feature_type))
+                    continue
+                step = ProcessPlanStep(
+                    step_id=f"STEP_{seq_idx:04d}_{ctx.workflow_id}",
+                    sequence_index=seq_idx,
+                    feature_id=feature.feature_id,
+                    operation_type=operation,
+                    # tool_id / machine_id intentionally None — INCOMPLETE by design.
+                    tool_id=None,
+                    machine_id=None,
+                    engineering_status=PlanStatus.INCOMPLETE,
+                    review_status=ReviewStatus.NOT_REVIEWED,
+                    notes=(
+                        f"Auto-mapped from {feature.feature_type} "
+                        f"[status={feature.status}]"
+                    ),
+                )
+                builder.add_step(step)
+                steps_added.append(step)
+
             plan = builder.build()
+
+            # Store real steps on ctx for downstream machine/tool runners.
+            ctx.process_steps = tuple(steps_added)
 
             process_ref = f"PROCESS_{ctx.workflow_id}"
             ctx.process_ref = process_ref
             result.output_refs["process_ref"] = process_ref
             result.output_refs["plan_id"] = plan_id
             result.output_refs["plan_status"] = str(plan.engineering_status)
+            result.output_refs["process_step_count"] = len(steps_added)
+            result.output_refs["operation_types"] = sorted(
+                {str(s.operation_type) for s in steps_added if s.operation_type}
+            )
+            result.output_refs["feature_ids"] = [s.feature_id for s in steps_added]
+            if unsupported_feature_types:
+                result.output_refs["unsupported_feature_types"] = unsupported_feature_types
             result.provenance["plan_id"] = plan_id
             result.provenance["plan_status"] = str(plan.engineering_status)
+            result.provenance["process_step_count"] = len(steps_added)
             result.provenance["evidence"] = "DERIVED"
             result.review_required = True
 
@@ -73,10 +115,18 @@ class ProcessPlanningRunner(StageRunner):
                 result.status = StageStatus.PASS
             elif plan.engineering_status is PlanStatus.INCOMPLETE:
                 result.status = StageStatus.PARTIAL
-                result.warnings.append(
-                    "Process plan is structurally valid but incomplete; "
-                    "downstream engineering stages may continue with review-required status."
-                )
+                if steps_added:
+                    result.warnings.append(
+                        "Process plan is incomplete: real steps created but "
+                        "tool/machine assignments are pending; downstream stages "
+                        "continue with review-required status."
+                    )
+                else:
+                    result.warnings.append(
+                        "Process plan is incomplete: no features could be mapped "
+                        "to process steps — feature recognition returned no "
+                        "mappable geometry."
+                    )
             else:
                 # INVALID — do not set a usable process_ref for downstream
                 result.status = StageStatus.FAILED

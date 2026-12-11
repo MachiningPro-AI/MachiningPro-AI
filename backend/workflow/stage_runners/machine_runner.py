@@ -54,9 +54,8 @@ class MachineSelectionRunner(StageRunner):
 
             adapter = MachinePipelineAdapter(registry=registry)
 
-            # Collect all machine stable_ids as candidates
-            all_ids = [r.stable_id for r in registry.all()]
-            if not all_ids:
+            all_records = registry.all()
+            if not all_records:
                 result.status = StageStatus.BLOCKED
                 result.blocking_reasons.append("Machine library is empty — no candidates available")
                 result.known_unknowns.append(
@@ -69,26 +68,51 @@ class MachineSelectionRunner(StageRunner):
                 result.finish()
                 return result
 
-            # Resolve first available machine as primary candidate (workflow-level)
-            candidates = []
-            for sid in all_ids[:5]:  # probe first 5
-                lookup = adapter.lookup(sid)
-                if lookup.status == MachineLookupStatus.RESOLVED and lookup.record:
-                    candidates.append(lookup.record.stable_id)
+            # Derive required operations from real process steps when available.
+            required_operations: set[str] = set()
+            for step in ctx.process_steps:
+                if step.operation_type:
+                    required_operations.add(str(step.operation_type).lower())
+
+            # Filter catalog records by process capability when operations are known.
+            # Preserve UNKNOWN when capability data is absent (None) rather than
+            # excluding the machine — do NOT fabricate capability.
+            candidates: list[str] = []
+            for rec in all_records:
+                lookup = adapter.lookup(rec.stable_id)
+                if lookup.status != MachineLookupStatus.RESOLVED or not lookup.record:
+                    continue
+                if required_operations:
+                    # Accept only if capable=True for at least one required op.
+                    # None (unknown) is treated conservatively: skip for primary
+                    # selection but log as unknown rather than fabricate.
+                    capable_for_any = any(
+                        adapter.is_process_capable(lookup.record, op) is True
+                        for op in required_operations
+                    )
+                    if not capable_for_any:
+                        continue
+                candidates.append(lookup.record.stable_id)
+                if len(candidates) >= 5:
+                    break
 
             if not candidates:
-                result.status = StageStatus.BLOCKED
-                result.blocking_reasons.append("No machine candidates resolved from library")
                 result.known_unknowns.append(
                     KnownUnknown(
                         category="no_eligible_machine",
                         description=(
-                            "Machine library lookup returned no RESOLVED records "
-                            "for sampled candidates"
+                            f"No machine in catalog satisfies required operations "
+                            f"{sorted(required_operations) or 'unknown'}; "
+                            "selection is UNKNOWN"
                         ),
                         stage=self.stage,
                     )
                 )
+                result.output_refs["machine_candidates_ref"] = f"MACHINES_{ctx.workflow_id}"
+                result.output_refs["candidate_count"] = 0
+                result.output_refs["required_operations"] = sorted(required_operations)
+                result.provenance["evidence"] = "UNKNOWN"
+                result.status = StageStatus.PARTIAL
                 result.finish()
                 return result
 
@@ -108,8 +132,10 @@ class MachineSelectionRunner(StageRunner):
             result.output_refs["machine_candidates_ref"] = machine_candidates_ref
             result.output_refs["candidate_count"] = len(candidates)
             result.output_refs["selected_machine_id"] = candidates[0]
+            result.output_refs["required_operations"] = sorted(required_operations)
             result.provenance["machine_provider"] = "MachinePipelineAdapter"
             result.provenance["library"] = "MachineCatalogRegistry"
+            result.provenance["real_operation_filter"] = bool(required_operations)
             result.provenance["evidence"] = "CONFIRMED"
             result.status = StageStatus.PASS
 
