@@ -44,16 +44,39 @@ class ToolSelectionRunner(StageRunner):
 
             adapter = ToolPipelineAdapter()
 
-            # Determine operation from real process steps when available.
-            # Use the first step with a known operation; fall back to MILLING
-            # only when no real steps are present.
+            # Derive operation from real process steps.
+            # No fallback to "milling" — unknown operation remains PARTIAL.
             real_operation: str | None = None
             for step in ctx.process_steps:
                 if step.operation_type:
                     real_operation = str(step.operation_type)
                     break
 
-            operation = real_operation or "milling"
+            if real_operation is None:
+                result.status = StageStatus.PARTIAL
+                result.warnings.append(
+                    "No real operation determined from process steps; "
+                    "tool selection is PARTIAL — cannot proceed without operation context."
+                )
+                result.known_unknowns.append(
+                    KnownUnknown(
+                        category="operation_unknown",
+                        description=(
+                            "ctx.process_steps has no mappable operation_type; "
+                            "tool selection requires real operation context"
+                        ),
+                        stage=self.stage,
+                    )
+                )
+                tool_candidates_ref = f"TOOLS_PARTIAL_{ctx.workflow_id}"
+                ctx.tool_candidates_ref = tool_candidates_ref
+                ctx.selected_tool_ids = []
+                result.output_refs["tool_candidates_ref"] = tool_candidates_ref
+                result.output_refs["real_operation_from_steps"] = False
+                result.finish()
+                return result
+
+            operation = real_operation
 
             # Determine spindle interface from selected machine when available
             spindle_interface: str | None = None

@@ -369,8 +369,9 @@ class TestToolRunnerUsesRealOperation:
             f"got {captured_requests[0].operation!r}"
         )
 
-    def test_11b_fallback_to_milling_when_no_steps(self):
-        """When ctx.process_steps is empty, operation falls back to 'milling'."""
+    def test_11b_partial_when_no_steps(self):
+        """When ctx.process_steps is empty, tool runner returns PARTIAL (no milling fallback)."""
+        from backend.workflow.enums import StageStatus
         from backend.workflow.stage_runners.tool_runner import ToolSelectionRunner
 
         ctx = _make_ctx()
@@ -378,25 +379,12 @@ class TestToolRunnerUsesRealOperation:
         ctx.material_iso_group = "N"
         ctx.process_steps = ()
 
-        captured_requests: list = []
-        mock_result = MagicMock()
-        mock_result.recommended = []
-        mock_result.uncertain = []
-        mock_result.rejected = []
+        runner = ToolSelectionRunner()
+        result = runner.run(ctx)
 
-        with patch("backend.integration.tool_adapter.ToolPipelineAdapter") as MockAdapter:
-            instance = MockAdapter.return_value
-            instance.select.side_effect = lambda req: (
-                captured_requests.append(req) or mock_result
-            )
-
-            runner = ToolSelectionRunner()
-            runner.run(ctx)
-
-        assert len(captured_requests) == 1
-        assert captured_requests[0].operation.lower() == "milling", (
-            f"Fallback operation must be 'milling' when no real steps, "
-            f"got {captured_requests[0].operation!r}"
+        assert result.status == StageStatus.PARTIAL, (
+            f"Tool runner must return PARTIAL when process_steps is empty, "
+            f"got {result.status!r}"
         )
 
 

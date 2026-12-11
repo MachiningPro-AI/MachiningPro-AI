@@ -9,11 +9,7 @@ Covers four verified blockers:
 """
 from __future__ import annotations
 
-import types
 from unittest.mock import MagicMock, patch
-
-import pytest
-
 
 # ---------------------------------------------------------------------------
 # KL-FEATUREGAP-01 helpers
@@ -22,8 +18,8 @@ import pytest
 def _make_ctx(**overrides):
     """Create a minimal WorkflowContext for testing."""
     # Import directly to avoid chaining through engine which requires all runners
-    from backend.workflow.models import WorkflowContext
     from backend.workflow.enums import WorkflowObjective
+    from backend.workflow.models import WorkflowContext
 
     ctx = WorkflowContext(
         workflow_id="TEST_WF_001",
@@ -309,8 +305,8 @@ class TestMachineRunnerRegistryBug:
 
     def test_machine_runner_handles_seed_list(self, monkeypatch):
         """MachineSelectionRunner must not raise AttributeError on the list from seed."""
+        from backend.workflow.enums import StageStatus
         from backend.workflow.stage_runners.machine_runner import MachineSelectionRunner
-        from backend.workflow.enums import StageStatus, WorkflowObjective
 
         ctx = _make_ctx()
         ctx.process_ref = "PROCESS_TEST_WF_001"
@@ -344,8 +340,8 @@ class TestMachineRunnerRegistryBug:
 
     def test_machine_catalog_record_count(self):
         """seed_machine_library() must return a non-empty list of MachineCatalogRecord."""
-        from backend.machine_library.seed_catalog import seed_machine_library
         from backend.machine_library.models import MachineCatalogRecord
+        from backend.machine_library.seed_catalog import seed_machine_library
 
         records = seed_machine_library()
         assert isinstance(records, list), "seed_machine_library() must return a list"
@@ -380,7 +376,7 @@ class TestToolRunnerStableIdBug:
         )
 
     def test_tool_runner_no_pass_candidates_attribute(self):
-        """tool_runner.py must not reference pass_candidates (ToolPipelineResult has no such attr)."""
+        """tool_runner.py must not reference pass_candidates (removed attr)."""
         import pathlib
         src = (
             pathlib.Path(__file__).parents[3]
@@ -397,12 +393,22 @@ class TestToolRunnerStableIdBug:
 
     def test_tool_runner_uses_tool_stable_id_at_runtime(self, monkeypatch):
         """ToolSelectionRunner must call .tool.stable_id on each recommended candidate."""
-        from backend.workflow.stage_runners.tool_runner import ToolSelectionRunner
+        from backend.domain.enums import OperationType
+        from backend.process_planning.models import PlanStatus, ProcessPlanStep, ReviewStatus
         from backend.workflow.enums import StageStatus
+        from backend.workflow.stage_runners.tool_runner import ToolSelectionRunner
 
         ctx = _make_ctx()
         ctx.process_ref = "PROCESS_TOOL_TEST"
         ctx.material_iso_group = "N"
+        ctx.process_steps = (
+            ProcessPlanStep(
+                step_id="S-0", sequence_index=0, feature_id="F-H",
+                operation_type=OperationType.DRILLING,
+                engineering_status=PlanStatus.INCOMPLETE,
+                review_status=ReviewStatus.NOT_REVIEWED,
+            ),
+        )
 
         # Build a mock candidate with .tool.stable_id
         mock_tool = MagicMock()
@@ -435,11 +441,21 @@ class TestToolRunnerStableIdBug:
 
     def test_tool_selection_receives_iso_n_for_al6061(self, monkeypatch):
         """ToolSelectionRunner must receive ISO group N for AL6061 via ctx.material_iso_group."""
+        from backend.domain.enums import OperationType
+        from backend.process_planning.models import PlanStatus, ProcessPlanStep, ReviewStatus
         from backend.workflow.stage_runners.tool_runner import ToolSelectionRunner
 
         ctx = _make_ctx()
         ctx.process_ref = "PROCESS_TOOL_ISO_TEST"
         ctx.material_iso_group = "N"  # already resolved by feature runner
+        ctx.process_steps = (
+            ProcessPlanStep(
+                step_id="S-0", sequence_index=0, feature_id="F-H",
+                operation_type=OperationType.DRILLING,
+                engineering_status=PlanStatus.INCOMPLETE,
+                review_status=ReviewStatus.NOT_REVIEWED,
+            ),
+        )
 
         captured_requests: list = []
 
